@@ -1,36 +1,52 @@
-<?php 
-    // Menghubungkan ke database
-    require('koneksi.php');
+<?php
+require('koneksi.php');
+session_start();
 
-    // Memeriksa apakah formulir telah disubmit
-    if ($_SERVER["REQUEST_METHOD"] == "POST") {
+if (!isset($_SESSION['username'])) {
+    header('Location: ../login-page.php');
+    exit();
+}
 
-        // Mengambil data inputan dari formulir
-        $id = $_POST["task_id"];
-        $username = $_POST["username"];
-        $taskname = $_POST["task_name"];
-        $date = $_POST["date"];
-        $description = $_POST["description"];
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $id = isset($_POST['task_id']) ? (int) $_POST['task_id'] : 0;
+    $username = $_SESSION['username'];
+    $taskname = isset($_POST['task_name']) ? trim($_POST['task_name']) : '';
+    $date = isset($_POST['date']) ? trim($_POST['date']) : '';
+    $description = isset($_POST['description']) ? trim($_POST['description']) : '';
+    $redirectTarget = (isset($_POST['redirect']) && $_POST['redirect'] === 'calendar')
+        ? '../calendar-page.php'
+        : '../dashboard.php';
 
-        // Menjalankan query SQL untuk mengupdate data di database
-        $query = "UPDATE task SET
-                    username = '$username',
-                    task_name = '$taskname',
-                    date = '$date',
-                    description = '$description'
-                WHERE task_id = '$id'";
-
-        // Menjalankan query dan menyimpan hasilnya
-        $result = mysqli_query($koneksi, $query);
-
-        // Memeriksa apakah update berhasil
-        if ($result) {
-            // Jika berhasil, tampilkan pesan sukses dan redirect ke halaman dashboard.php
-            echo '<script>alert("Berhasil mengubah"); window.location="../dashboard.php"</script>';
-            exit();
-        } else {
-            // Jika terjadi kesalahan, tampilkan pesan error dan kembali ke halaman edit-page.php
-            echo '<script>alert("Maaf ada kesalahan ' . mysqli_error($koneksi) . ', sorry"); window.location="../edit-page.php"</script>';
-        }
+    if ($id <= 0 || $taskname === '' || $date === '' || $description === '') {
+        $_SESSION['flash'] = [
+            'type' => 'error',
+            'message' => 'Data tugas tidak lengkap.',
+        ];
+        header('Location: ' . $redirectTarget);
+        exit();
     }
-?>
+
+    $stmt = $koneksi->prepare('UPDATE task SET task_name = ?, date = ?, description = ? WHERE task_id = ? AND username = ?');
+    $stmt->bind_param('sssis', $taskname, $date, $description, $id, $username);
+
+    if ($stmt->execute()) {
+        $_SESSION['flash'] = [
+            'type' => 'success',
+            'message' => 'Perubahan tugas berhasil disimpan.',
+        ];
+        $stmt->close();
+        header('Location: ' . $redirectTarget);
+        exit();
+    }
+
+    $_SESSION['flash'] = [
+        'type' => 'error',
+        'message' => 'Gagal memperbarui tugas. Silakan coba lagi.',
+    ];
+    $stmt->close();
+    header('Location: ../edit-page.php?task_id=' . $id);
+    exit();
+}
+
+header('Location: ../dashboard.php');
+exit();

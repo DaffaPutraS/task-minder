@@ -1,0 +1,140 @@
+/* ==========================================================================
+   TaskMinder — Standalone Task Pages (Add, Edit, Detail)
+   ========================================================================== */
+
+.task-page-wrap {
+  min-height: 100dvh;
+  background: var(--bg-canvas);
+  display: flex;
+  flex-direction: column;
+}
+
+.task-page-topbar {
+  height: var(--topbar-height);
+  padding: 0 28px;
+  background: var(--bg-glass);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+}
+
+.task-page-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 800;
+  font-size: 16px;
+  letter-spacing: -0.025em;
+  color: var(--text-primary);
+}
+
+.task-page-brand img {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+}
+
+.task-page-main {
+  flex: 1;
+  width: 100%;
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 36px 20px 64px;
+}
+
+.task-breadcrumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 18px;
+  transition: color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+
+.task-breadcrumb:hover {
+  color: var(--accent-700);
+  transform: translateX(-2px);
+}
+
+.task-surface-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  animation: tm-fade-up var(--dur-slow) var(--ease-out) both;
+}
+
+.task-surface-header {
+  padding: 26px 28px 20px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.task-surface-header h1 {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+
+.task-surface-header p {
+  font-size: 14px;
+  color: var(--text-muted);
+  margin-top: 5px;
+}
+
+.task-surface-body {
+  padding: 26px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.task-surface-footer {
+  padding: 18px 28px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.task-detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.task-detail-content {
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 18px 20px;
+  font-size: 15px;
+  line-height: 1.75;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+@media (max-width: 640px) {
+  .task-page-topbar {
+    padding: 0 16px;
+  }
+
+  .task-surface-header,
+  .task-surface-body,
+  .task-surface-footer {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+}

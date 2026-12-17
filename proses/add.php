@@ -1,32 +1,46 @@
 <?php
-    require("koneksi.php"); // Menghubungkan ke database menggunakan file koneksi.php
-    session_start();
-    
-    // require("login.php"); // Apakah login.php dibutuhkan? Tergantung pada logika aplikasi.
+require('koneksi.php');
+session_start();
 
-    // Mengambil nilai dari form menggunakan metode POST
-    $username = $_POST["username"];
-    $taskname = $_POST["task_name"];
-    $date = $_POST["date"];
-    $description = $_POST["description"];
+if (!isset($_SESSION['username'])) {
+    header('Location: ../login-page.php');
+    exit();
+}
 
-    $accdata = true; // Variabel untuk memeriksa validitas data
+$username = $_SESSION['username'];
+$taskname = isset($_POST['task_name']) ? trim($_POST['task_name']) : '';
+$date = isset($_POST['date']) ? trim($_POST['date']) : '';
+$description = isset($_POST['description']) ? trim($_POST['description']) : '';
+$redirectTarget = (isset($_POST['redirect']) && $_POST['redirect'] === 'calendar')
+    ? '../calendar-page.php'
+    : '../dashboard.php';
 
-    // Memeriksa apakah ada field yang kosong
-    if (empty($username) || empty($taskname) || empty($date) || empty($description)) {
-        $accdata = false;
-        echo '<script>alert("Ada yang belum diisi tuh"); window.location="../add-page.php"</script>';
-        exit();
-    }
+if ($taskname === '' || $date === '' || $description === '') {
+    $_SESSION['flash'] = [
+        'type' => 'error',
+        'message' => 'Semua kolom tugas wajib diisi.',
+    ];
+    header('Location: ' . (isset($_POST['redirect']) ? $redirectTarget : '../add-page.php'));
+    exit();
+}
 
-    // Menyimpan data ke database jika data valid
-    if ($accdata) {
-        mysqli_query($koneksi,"INSERT INTO task VALUES('', '$username','$taskname','$date','$description')");
-        echo '<script>alert("Yeay berhasil nambah tugas, Semangat !"); window.location="../dashboard.php"</script>';
-        exit();   
-    } else {
-        // Jika data tidak valid, menampilkan pesan dan mengarahkan kembali ke halaman add-page.php
-        $accdata = false;
-        echo '<script>alert("Cek lagi inputannya"); window.location="../add-page.php"</script>';
-    }
-?>
+$stmt = $koneksi->prepare('INSERT INTO task (username, task_name, date, description) VALUES (?, ?, ?, ?)');
+$stmt->bind_param('ssss', $username, $taskname, $date, $description);
+
+if ($stmt->execute()) {
+    $_SESSION['flash'] = [
+        'type' => 'success',
+        'message' => 'Tugas baru berhasil ditambahkan.',
+    ];
+    $stmt->close();
+    header('Location: ' . $redirectTarget);
+    exit();
+}
+
+$_SESSION['flash'] = [
+    'type' => 'error',
+    'message' => 'Gagal menyimpan tugas. Silakan coba lagi.',
+];
+$stmt->close();
+header('Location: ../add-page.php');
+exit();

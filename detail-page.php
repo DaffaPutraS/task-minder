@@ -1,73 +1,128 @@
 <?php
-// Inisialisasi session
 session_start();
 
-// Mengecek username pada session
 if (!isset($_SESSION['username'])) {
     $_SESSION['msg'] = 'Anda harus login untuk mengakses halaman ini';
     header('Location: login-page.php');
+    exit();
 }
 
-// Memeriksa koneksi database
-require("proses/koneksi.php");
+require('proses/koneksi.php');
 
-// Mengambil task_id dari parameter URL
-$task_id = isset($_GET['task_id']) ? $_GET['task_id'] : null;
+$username = $_SESSION['username'];
+$task_id = isset($_GET['task_id']) ? (int) $_GET['task_id'] : 0;
 
-// Query untuk mendapatkan data tugas (task) berdasarkan task_id
-$query = "SELECT * FROM task WHERE task_id = $task_id";
-$result = mysqli_query($koneksi, $query);
+$stmt = $koneksi->prepare('SELECT task_id, task_name, date, description FROM task WHERE task_id = ? AND username = ?');
+$stmt->bind_param('is', $task_id, $username);
+$stmt->execute();
+$row = $stmt->get_result()->fetch_assoc();
+$stmt->close();
 
-// Mengambil data tugas
-if ($row = mysqli_fetch_array($result)) {
-    $task_name = $row['task_name'];
-    $date = $row['date'];
-    $description = $row['description'];
-} else {
-    // Redirect jika task tidak ditemukan
+if (!$row) {
     header('Location: dashboard.php');
+    exit();
+}
+
+date_default_timezone_set('Asia/Jakarta');
+$today = new DateTime('today');
+$monthsId = [1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus', 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember'];
+
+$status = 'upcoming';
+$badgeLabel = 'Terjadwal';
+$formattedDate = $row['date'];
+
+if (!empty($row['date'])) {
+    try {
+        $target = new DateTime($row['date']);
+        $daysDiff = (int) $today->diff($target)->format('%r%a');
+        $formattedDate = (int) $target->format('j') . ' ' . $monthsId[(int) $target->format('n')] . ' ' . $target->format('Y');
+
+        if ($daysDiff < 0) {
+            $status = 'overdue';
+            $badgeLabel = 'Terlewat ' . abs($daysDiff) . ' hari';
+        } elseif ($daysDiff === 0) {
+            $status = 'soon';
+            $badgeLabel = 'Hari ini';
+        } elseif ($daysDiff === 1) {
+            $status = 'soon';
+            $badgeLabel = 'Besok';
+        } elseif ($daysDiff <= 3) {
+            $status = 'soon';
+            $badgeLabel = $daysDiff . ' hari lagi';
+        } else {
+            $status = 'upcoming';
+            $badgeLabel = $daysDiff . ' hari lagi';
+        }
+    } catch (Exception $e) {
+    }
 }
 ?>
-
 <!DOCTYPE html>
-<html lang="en">
+<html lang="id">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Task Detail | TaskMinder</title>
-    <!-- Link Bootstrap CSS -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.0.0-beta1/dist/css/bootstrap.min.css">
-    
-    <!-- Link Bootstrap JavaScript -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.0.0-beta1/dist/js/bootstrap.bundle.min.js">
-    
-    <!-- Link jQuery -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.2.1/jquery.min.js">
-    
-    <!-- Link boxicons -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/boxicons@latest/css/boxicons.min.css">
-    
-    <!-- Link Font Awesome -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
-    <!-- Icon Title Link-->
-    <link rel="Icon" href="img/logo.png" type="image/x-icon">
-    <link rel="stylesheet" href="css/style-detail-page.css">
+    <title>Detail Tugas | TaskMinder</title>
+    <link rel="icon" href="img/logo.png" type="image/png">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/regular/style.css">
+    <link rel="stylesheet" href="css/tokens.css?v=<?php echo @filemtime(__DIR__ . '/css/tokens.css') ?: '2'; ?>">
+    <link rel="stylesheet" href="css/app-shell.css?v=<?php echo @filemtime(__DIR__ . '/css/app-shell.css') ?: '2'; ?>">
+    <link rel="stylesheet" href="css/style-dashboard.css?v=<?php echo @filemtime(__DIR__ . '/css/style-dashboard.css') ?: '2'; ?>">
+    <link rel="stylesheet" href="css/style-task-pages.css?v=<?php echo @filemtime(__DIR__ . '/css/style-task-pages.css') ?: '2'; ?>">
 </head>
 
 <body>
+    <div class="task-page-wrap">
+        <header class="task-page-topbar">
+            <a href="dashboard.php" class="task-page-brand">
+                <img src="img/logo.png" alt="Logo TaskMinder">
+                <span>TaskMinder</span>
+            </a>
+            <a href="dashboard.php" class="tm-btn tm-btn-secondary tm-btn-sm">
+                <i class="ph ph-squares-four"></i>
+                <span>Dashboard</span>
+            </a>
+        </header>
 
-    <div class="main-page">
-        <div class="card-container">
-            <div class="detail-card">
-                <h2><?php echo $task_name; ?></h2>
-                <h3 class="date-card"><?php echo $date; ?></h3>
-                <p><?php echo $description; ?></p>
-                <a href="dashboard.php" class="acceptButton">Back to dashboard</a>
-            </div>
-        </div>
+        <main class="task-page-main">
+            <a href="dashboard.php" class="task-breadcrumb">
+                <i class="ph ph-arrow-left"></i>
+                <span>Kembali ke Dashboard</span>
+            </a>
+
+            <article class="task-surface-card">
+                <div class="task-surface-header">
+                    <div class="task-detail-meta">
+                        <span class="tm-badge tm-badge-<?php echo $status; ?>">
+                            <span class="tm-badge-dot"></span>
+                            <?php echo htmlspecialchars($badgeLabel, ENT_QUOTES, 'UTF-8'); ?>
+                        </span>
+                        <span class="detail-date-pill">
+                            <i class="ph ph-calendar-blank"></i>
+                            <span><?php echo htmlspecialchars($formattedDate, ENT_QUOTES, 'UTF-8'); ?></span>
+                        </span>
+                    </div>
+                    <h1 style="margin-top: 10px;"><?php echo htmlspecialchars($row['task_name'], ENT_QUOTES, 'UTF-8'); ?></h1>
+                </div>
+
+                <div class="task-surface-body">
+                    <div>
+                        <div class="detail-section-label">Deskripsi Tugas</div>
+                        <div class="task-detail-content"><?php echo htmlspecialchars($row['description'], ENT_QUOTES, 'UTF-8'); ?></div>
+                    </div>
+                </div>
+
+                <div class="task-surface-footer">
+                    <a href="dashboard.php" class="tm-btn tm-btn-secondary">Kembali</a>
+                    <a href="edit-page.php?task_id=<?php echo (int) $row['task_id']; ?>" class="tm-btn tm-btn-primary">
+                        <i class="ph ph-pencil-simple"></i>
+                        <span>Edit Tugas</span>
+                    </a>
+                </div>
+            </article>
+        </main>
     </div>
-
 </body>
 
 </html>

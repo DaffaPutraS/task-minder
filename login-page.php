@@ -2,243 +2,271 @@
 require('proses/koneksi.php');
 session_start();
 
-$error = '';
-$validate = '';
-
 if (isset($_SESSION['username'])) {
     header('Location: dashboard.php');
     exit();
 }
 
-?>
+$error = '';
+$infoMsg = $_SESSION['msg'] ?? '';
+unset($_SESSION['msg']);
+$flashSuccess = $_SESSION['auth_success'] ?? '';
+unset($_SESSION['auth_success']);
+$oldUsername = '';
 
+function writeLoginLog($logData)
+{
+    $logFile = 'logs/log.json';
+    $currentLogs = file_exists($logFile) ? json_decode(file_get_contents($logFile), true) : [];
+    if (!is_array($currentLogs)) {
+        $currentLogs = [];
+    }
+    $currentLogs[] = $logData;
+    file_put_contents($logFile, json_encode($currentLogs, JSON_PRETTY_PRINT));
+}
+
+if (isset($_POST['submit'])) {
+    date_default_timezone_set('Asia/Jakarta');
+    $username = trim($_POST['username'] ?? '');
+    $password = $_POST['password'] ?? '';
+    $userCaptcha = trim($_POST['kodecaptcha'] ?? '');
+    $captchaSession = $_SESSION['code'] ?? '';
+    $oldUsername = $username;
+
+    if ($userCaptcha === '' || $userCaptcha !== $captchaSession) {
+        $error = 'Kode CAPTCHA tidak sesuai. Silakan muat ulang dan coba lagi.';
+    } elseif ($username === '' || trim($password) === '') {
+        $error = 'Username dan password wajib diisi.';
+    } else {
+        $stmt = $koneksi->prepare('SELECT username, password FROM users WHERE username = ? LIMIT 1');
+        $stmt->bind_param('s', $username);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        $user = $result->fetch_assoc();
+        $stmt->close();
+
+        if ($user) {
+            if (password_verify($password, $user['password'])) {
+                $_SESSION['username'] = $user['username'];
+                $_SESSION['flash'] = [
+                    'type' => 'success',
+                    'message' => 'Selamat datang kembali, ' . $user['username'] . '.',
+                ];
+                writeLoginLog([
+                    'username' => $user['username'],
+                    'timestamp' => date('Y-m-d H:i:s'),
+                    'status' => 'success',
+                ]);
+                header('Location: dashboard.php');
+                exit();
+            } else {
+                writeLoginLog([
+                    'username' => $username,
+                    'timestamp' => date('Y-m-d H:i:s'),
+                    'status' => 'failed',
+                    'reason' => 'Password salah',
+                ]);
+                $error = 'Password yang Anda masukkan tidak sesuai.';
+            }
+        } else {
+            writeLoginLog([
+                'username' => $username,
+                'timestamp' => date('Y-m-d H:i:s'),
+                'status' => 'failed',
+                'reason' => 'Username tidak ada',
+            ]);
+            $error = 'Username tidak ditemukan. Pastikan ejaan sudah benar atau daftar akun baru.';
+        }
+    }
+}
+?>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="id">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login</title>
-
-    <!-- CSS only -->
-    <link rel="stylesheet" href="css/style-login.css">
-
-    <!--- Bootstrap Link-->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-KK94CHFLLe+nY2dmCWGMq91rCGa5gtU4mk92HdvYe+M/SXH301p5ILy+dN9+nJOZ" crossorigin="anonymous">
-
-    <!-- Icon Title Link-->
-    <link rel="Icon" href="img/logo.png" type="image/x-icon">
-
-    <!-- Font Awesome CDN Link -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
-
-    <!-- SweetAlert2 CSS -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11.0.18/dist/sweetalert2.min.css">
-
-    <!-- SweetAlert2 JS -->
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.0.18/dist/sweetalert2.all.min.js"></script>
-
-    <script src="https://code.jquery.com/jquery-3.6.4.min.js"></script>
-
-    <!-- Refresh Captcha Script -->
-    <script>
-        $(document).ready(function() {
-            // Fungsi untuk memuat captcha dari server
-            function loadCaptcha() {
-                $.ajax({
-                    url: 'proses/captcha.php?' + new Date().getTime(),
-                    type: 'GET',
-                    dataType: 'text', // Ganti dataType menjadi 'text'
-                    success: function(data) {
-                        // Menampilkan captcha pada halaman web
-                        var captchaImage = $('.captcha img');
-                        captchaImage.attr('src', 'data:image/jpeg;base64,' + data); // Menambahkan 'data:image/jpeg;base64,' untuk menampilkan gambar secara langsung
-                    },
-                    error: function(error) {
-                        console.error('Error:', error);
-                    }
-                });
-            }
-
-            // Memuat captcha saat halaman pertama kali dimuat
-            loadCaptcha();
-
-            // Meng-handle klik tombol refresh
-            $('#refresh-captcha-btn').click(function() {
-                loadCaptcha(); // Memuat captcha baru saat tombol di-klik
-            });
-        });
-    </script>
+    <title>Masuk | TaskMinder</title>
+    <link rel="icon" href="img/logo.png" type="image/png">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/regular/style.css">
+    <link rel="stylesheet" href="css/tokens.css?v=<?php echo @filemtime(__DIR__ . '/css/tokens.css') ?: '2'; ?>">
+    <link rel="stylesheet" href="css/app-shell.css?v=<?php echo @filemtime(__DIR__ . '/css/app-shell.css') ?: '2'; ?>">
+    <link rel="stylesheet" href="css/style-auth.css?v=<?php echo @filemtime(__DIR__ . '/css/style-auth.css') ?: '2'; ?>">
 </head>
 
 <body>
-    <?php
-    // Fungsi untuk menulis log ke file JSON
-    function writeLog($logData)
-    {
-        $logFile = 'logs/log.json';
+    <main class="auth-page">
+        <!-- Left Brand Showcase -->
+        <aside class="auth-showcase">
+            <a href="index.php" class="auth-brand">
+                <span class="auth-brand-mark">
+                    <img src="img/logo.png" alt="Logo TaskMinder">
+                </span>
+                <span>TaskMinder</span>
+            </a>
 
-        // Membaca log saat ini dari file JSON (jika ada)
-        $currentLogs = file_exists($logFile) ? json_decode(file_get_contents($logFile), true) : [];
-        // Menambahkan log baru ke dalam array log saat ini
-        $currentLogs[] = $logData;
-        // Menulis kembali log ke file JSON dengan format yang lebih rapi
-        file_put_contents($logFile, json_encode($currentLogs, JSON_PRETTY_PRINT));
-    }
+            <div class="auth-showcase-body">
+                <div class="auth-showcase-kicker">
+                    <i class="ph ph-check-circle"></i>
+                    <span>Ruang Kerja Produktif</span>
+                </div>
+                <h1 class="auth-showcase-title">Kembali fokus pada prioritas hari ini.</h1>
+                <p class="auth-showcase-copy">
+                    Seluruh tugas, tenggat waktu, dan jadwal kalender Anda sudah tersusun rapi—tinggal masuk dan lanjutkan progres Anda.
+                </p>
 
-    // Memeriksa apakah formulir login telah disubmit
-    if (isset($_POST['submit'])) {
-        $username = stripslashes($_POST['username']);
-        $username = mysqli_real_escape_string($koneksi, $username);
-        $password = stripslashes($_POST['password']);
-        $password = mysqli_real_escape_string($koneksi, $password);
-
-        $userCaptcha = $_POST['kodecaptcha'];
-        $captchaSession = $_SESSION['code'];
-
-        // Memeriksa apakah captcha yang dimasukkan benar
-        if (empty($userCaptcha) || $userCaptcha !== $captchaSession) {
-            echo '<script>
-                Swal.fire({
-                    icon: "warning",
-                    title: "Captcha salah!",
-                    showConfirmButton: false,
-                    timer: 1500
-                });
-            </script>';
-        } else {
-            // Memeriksa apakah username dan password tidak kosong
-            if (!empty(trim($username)) && !empty(trim($password))) {
-                $query  = "SELECT * FROM users WHERE username = '$username'";
-                $result = mysqli_query($koneksi, $query);
-                $rows   = mysqli_num_rows($result);
-
-                // Memeriksa apakah username ada dalam database
-                if ($rows != 0) {
-                    date_default_timezone_set('Asia/Jakarta');
-                    $hash  = mysqli_fetch_assoc($result)['password'];
-                    // Memeriksa apakah password sesuai
-                    if (password_verify($password, $hash)) {
-                        $_SESSION['username'] = $username;
-
-                        // Log informasi login
-                        $logData = array(
-                            'username' => $username,
-                            'timestamp' => date('Y-m-d H:i:s'),
-                            'status' => 'success'
-                        );
-                        writeLog($logData);
-
-                        echo '<script>
-                            Swal.fire({
-                                icon: "success",
-                                title: "Login berhasil!",
-                                showConfirmButton: false,
-                                timer: 1500
-                            }).then(() => {
-                                window.location="dashboard.php";
-                            });
-                    </script>';
-                        exit();
-                    } else {
-                        // Password salah
-                        $logData = array(
-                            'username' => $username,
-                            'timestamp' => date('Y-m-d H:i:s'),
-                            'status' => 'failed',
-                            'reason' => 'Password salah'
-                        );
-                        writeLog($logData);
-
-                        echo '<script>
-                            Swal.fire({
-                                icon: "warning",
-                                title: "Password Salah!",
-                                showConfirmButton: false,
-                                timer: 1500
-                            });
-                    </script>';
-                    }
-                } else {
-                    // Username salah
-                    $logData = array(
-                        'username' => $username,
-                        'timestamp' => date('Y-m-d H:i:s'),
-                        'status' => 'failed',
-                        'reason' => 'Username tidak ada'
-                    );
-                    writeLog($logData);
-
-                    echo '<script>
-                            Swal.fire({
-                                icon: "warning",
-                                title: "Username tidak ada!",
-                                showConfirmButton: false,
-                                timer: 1500
-                            });
-                    </script>';
-                }
-            }
-        }
-    }
-    ?>
-    <div class="background">
-        <?php
-        if ($error) {
-            echo '<div class="alert alert-warning alert-dismissible fade show" role="alert" style="width: 300px; position: fixed; top: 20px; right: 20px;">
-                        <strong>Error!</strong> ' . $error . '
-                    </div>';
-        }
-        ?>
-        <section class="login-container">
-            <div class="book-img">
-                <img src="img/buku.png" alt="Books Image" />
+                <div class="auth-mini-card" aria-hidden="true">
+                    <div class="auth-mini-row">
+                        <span>Review Desain Antarmuka</span>
+                        <span class="tm-badge tm-badge-soon"><span class="tm-badge-dot"></span>Hari ini</span>
+                    </div>
+                    <div class="auth-mini-row">
+                        <span>Sinkronisasi Jadwal Mingguan</span>
+                        <span class="tm-badge tm-badge-upcoming"><span class="tm-badge-dot"></span>4 hari lagi</span>
+                    </div>
+                </div>
             </div>
-            <div class="form">
-                <form action="login-page.php" method="POST">
-                    <h2><b>Sign In</b></h2>
 
-                    <div class="input-username">
-                        <input type="text" placeholder="Username" name="username" required>
+            <div class="auth-showcase-foot">
+                &copy; <?php echo date('Y'); ?> TaskMinder · Kelola tugas lebih tenang.
+            </div>
+        </aside>
+
+        <!-- Right Login Form -->
+        <section class="auth-form-side">
+            <div class="auth-card">
+                <a href="index.php" class="auth-back-link">
+                    <i class="ph ph-arrow-left"></i>
+                    <span>Kembali ke Beranda</span>
+                </a>
+
+                <h2 class="auth-heading">Masuk ke akun Anda</h2>
+                <p class="auth-subheading">Masukkan username, password, dan kode verifikasi di bawah.</p>
+
+                <?php if ($flashSuccess !== ''): ?>
+                    <div class="auth-alert is-success" role="status">
+                        <i class="ph ph-check-circle"></i>
+                        <span><?php echo htmlspecialchars($flashSuccess, ENT_QUOTES, 'UTF-8'); ?></span>
                     </div>
-                    <div class="input-password">
-                        <input type="password" placeholder="Password" name="password" required>
+                <?php endif; ?>
+
+                <?php if ($infoMsg !== ''): ?>
+                    <div class="auth-alert is-info" role="status">
+                        <i class="ph ph-info"></i>
+                        <span><?php echo htmlspecialchars($infoMsg, ENT_QUOTES, 'UTF-8'); ?></span>
+                    </div>
+                <?php endif; ?>
+
+                <?php if ($error !== ''): ?>
+                    <div class="auth-alert is-error" role="alert">
+                        <i class="ph ph-warning-circle"></i>
+                        <span><?php echo htmlspecialchars($error, ENT_QUOTES, 'UTF-8'); ?></span>
+                    </div>
+                <?php endif; ?>
+
+                <form action="login-page.php" method="POST" class="auth-form">
+                    <div class="tm-field">
+                        <label class="tm-label" for="username">Username</label>
+                        <div class="input-icon-wrap">
+                            <i class="ph ph-user input-lead-icon"></i>
+                            <input type="text"
+                                   id="username"
+                                   name="username"
+                                   class="tm-input"
+                                   autocomplete="username"
+                                   placeholder="Masukkan username"
+                                   value="<?php echo htmlspecialchars($oldUsername, ENT_QUOTES, 'UTF-8'); ?>"
+                                   required>
+                        </div>
                     </div>
 
-                    <div class="refresh-captcha">
-                        <button type="button" id="refresh-captcha-btn">Refresh Captcha</button>
+                    <div class="tm-field">
+                        <label class="tm-label" for="password">Password</label>
+                        <div class="input-icon-wrap has-toggle">
+                            <i class="ph ph-lock input-lead-icon"></i>
+                            <input type="password"
+                                   id="password"
+                                   name="password"
+                                   class="tm-input"
+                                   autocomplete="current-password"
+                                   placeholder="Masukkan password"
+                                   required>
+                            <button type="button" class="password-toggle-btn" data-toggle-password="password" aria-label="Tampilkan atau sembunyikan password">
+                                <i class="ph ph-eye"></i>
+                            </button>
+                        </div>
                     </div>
 
-                    <div class="captcha">
-                        <img class="captcha-image" alt="Kode CAPTCHA"><br>
+                    <div class="tm-field">
+                        <label class="tm-label" for="kodecaptcha">Kode Verifikasi</label>
+                        <div class="captcha-row">
+                            <div class="captcha-frame">
+                                <img id="captcha-img" alt="Kode CAPTCHA">
+                            </div>
+                            <button type="button" class="captcha-refresh-btn" id="refresh-captcha-btn">
+                                <i class="ph ph-arrows-clockwise"></i>
+                                <span>Muat Ulang</span>
+                            </button>
+                        </div>
+                        <div class="input-icon-wrap" style="margin-top: 6px;">
+                            <i class="ph ph-shield-check input-lead-icon"></i>
+                            <input type="text"
+                                   id="kodecaptcha"
+                                   name="kodecaptcha"
+                                   class="tm-input tabular-nums"
+                                   maxlength="5"
+                                   autocomplete="off"
+                                   placeholder="Ketik 5 karakter di atas"
+                                   required>
+                        </div>
                     </div>
 
-                    <div class="input-captcha">
-                        <input type="text" placeholder="captcha" name="kodecaptcha" value="" maxlength="5" required>
-                    </div>
-
-
-
-                    <button class="bn632-hover bn18" type="submit" name="submit">login</button>
-
-                    <div class="href-register">
-                        <p>Belum punya account? <a href="register-page.php">Register</a></p>
-                    </div>
-
-                    <div class="href-beranda">
-                        <a href="index.php">Kembali ke Beranda</a></p>
-                    </div>
+                    <button type="submit" name="submit" class="tm-btn tm-btn-primary auth-submit-btn">
+                        <span>Masuk</span>
+                        <i class="ph ph-arrow-right"></i>
+                    </button>
                 </form>
+
+                <div class="auth-footer-links">
+                    Belum punya akun? <a href="register-page.php">Daftar sekarang</a>
+                </div>
             </div>
         </section>
-    </div>
+    </main>
 
+    <script>
+        async function loadCaptcha() {
+            const img = document.getElementById('captcha-img');
+            const btn = document.getElementById('refresh-captcha-btn');
+            if (!img) return;
 
+            btn?.classList.add('is-spinning');
+            try {
+                const res = await fetch('proses/captcha.php?' + Date.now());
+                const base64 = await res.text();
+                img.src = 'data:image/jpeg;base64,' + base64.trim();
+            } catch (err) {
+                console.error('Captcha load failed:', err);
+            } finally {
+                window.setTimeout(() => btn?.classList.remove('is-spinning'), 420);
+            }
+        }
 
-    <!-- Bootstrap JS -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js" integrity="sha384-B4gt1jrGC7Jh4AgTPSdUtOBvfO8sh+Wy6pZl3/JfxI65qD5V/s2IeVFYfH9SmoQ5" crossorigin="anonymous"></script>
+        document.addEventListener('DOMContentLoaded', () => {
+            loadCaptcha();
+            document.getElementById('refresh-captcha-btn')?.addEventListener('click', loadCaptcha);
 
-    <!-- ... (setelah modal) -->
+            document.querySelectorAll('[data-toggle-password]').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const input = document.getElementById(btn.dataset.togglePassword);
+                    if (!input) return;
+                    const isHidden = input.type === 'password';
+                    input.type = isHidden ? 'text' : 'password';
+                    btn.innerHTML = isHidden ? '<i class="ph ph-eye-slash"></i>' : '<i class="ph ph-eye"></i>';
+                });
+            });
+        });
+    </script>
 </body>
 
 </html>

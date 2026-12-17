@@ -2,276 +2,323 @@
 require('../proses/koneksi.php');
 session_start();
 
-//mengecek username pada session
 if (!isset($_SESSION['username'])) {
-    $_SESSION['msg'] = 'anda harus login untuk mengakses halaman ini';
+    $_SESSION['msg'] = 'Anda harus login untuk mengakses panel admin';
     header('Location: login-page-admin.php');
+    exit();
 }
 
-// Check if the form is submitted for logging out
-// if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST["logout"])) {
-//     session_destroy();
-//     header("Location: login-page-admin.php");
-//     exit();
-// }
+$adminUser = $_SESSION['username'];
+$adminInitial = strtoupper(substr($adminUser, 0, 1));
+$flash = $_SESSION['flash'] ?? null;
+unset($_SESSION['flash']);
 
-// Check if the form is submitted for deleting a user
-// if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST["submit_delete"])) {
-//     $user_id_to_delete = $_POST["delete_user"];
+// Metrics
+$totalUsersAll = (int) ($koneksi->query('SELECT COUNT(id_user) AS total FROM users')->fetch_assoc()['total'] ?? 0);
+$totalTasksAll = (int) ($koneksi->query('SELECT COUNT(task_id) AS total FROM task')->fetch_assoc()['total'] ?? 0);
 
-//     // Perform the deletion query
-//     $delete_query = "DELETE FROM users WHERE id_user = $user_id_to_delete";
-//     $delete_result = mysqli_query($koneksi, $delete_query);
+// Search & Pagination
+$searchTerm = trim($_GET['q'] ?? ($_POST['searchTerm'] ?? ''));
+$limit = 8;
+$currentPage = max(1, (int) ($_GET['page'] ?? 1));
+$start = ($currentPage - 1) * $limit;
 
-//     // Check if the query is successful
-//     if ($delete_result) {
-//         // Optional: Redirect to the same page after successful deletion
-//         header("Location: index-admin.php");
-//         exit();
-//     } else {
-//         // Handle the case where deletion fails
-//         echo "Error deleting user: " . mysqli_error($koneksi);
-//     }
-// }
+if ($searchTerm !== '') {
+    $like = '%' . $searchTerm . '%';
+    $countStmt = $koneksi->prepare('SELECT COUNT(id_user) AS total FROM users WHERE CAST(id_user AS CHAR) LIKE ? OR name LIKE ? OR username LIKE ? OR email LIKE ?');
+    $countStmt->bind_param('ssss', $like, $like, $like, $like);
+    $countStmt->execute();
+    $filteredTotal = (int) ($countStmt->get_result()->fetch_assoc()['total'] ?? 0);
+    $countStmt->close();
 
-// Pagination settings
-// $records_per_page = 5;
-// $page = isset($_GET['page']) ? $_GET['page'] : 1;
-// $offset = ($page - 1) * $records_per_page;
+    $stmt = $koneksi->prepare('SELECT id_user, name, username, email FROM users WHERE CAST(id_user AS CHAR) LIKE ? OR name LIKE ? OR username LIKE ? OR email LIKE ? ORDER BY id_user DESC LIMIT ?, ?');
+    $stmt->bind_param('ssssii', $like, $like, $like, $like, $start, $limit);
+} else {
+    $filteredTotal = $totalUsersAll;
+    $stmt = $koneksi->prepare('SELECT id_user, name, username, email FROM users ORDER BY id_user DESC LIMIT ?, ?');
+    $stmt->bind_param('ii', $start, $limit);
+}
 
-// // Search functionality
-// $search_query = isset($_GET['search']) ? $_GET['search'] : '';
-// $search_condition = $search_query ? "WHERE username LIKE '%$search_query%'" : '';
+$stmt->execute();
+$result = $stmt->get_result();
+$users = [];
+while ($row = $result->fetch_assoc()) {
+    $users[] = $row;
+}
+$stmt->close();
 
-// // Query to fetch paginated and filtered data from the users table
-// $query = "SELECT * FROM users $search_condition LIMIT $offset, $records_per_page";
-// $result = mysqli_query($koneksi, $query);
-
-// // Check if the query is successful
-// if (!$result) {
-//     die("Query failed: " . mysqli_error($koneksi));
-// }
-// Display the table
+$totalPages = max(1, (int) ceil($filteredTotal / $limit));
+$queryParam = $searchTerm !== '' ? '&q=' . urlencode($searchTerm) : '';
 ?>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="id">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin Dashboard</title>
-
-    <!-- Link Bootstrap CSS -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.0.0-beta1/dist/css/bootstrap.min.css">
-
-    <!-- Link Bootstrap JavaScript -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.0.0-beta1/dist/js/bootstrap.bundle.min.js">
-
-    <!-- Link jQuery -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.2.1/jquery.min.js">
-
-    <!-- Link boxicons -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/boxicons@latest/css/boxicons.min.css">
-
-    <!-- Link Font Awesome -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
-
-    <!-- Custom CSS -->
-    <link rel="stylesheet" href="../css/style-index-admin.css">
-
-    <link rel="Icon" href="../img/logo.png" type="image/x-icon">
-
-    <!-- Bootstrap Link -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
+    <title>Data Pengguna — Admin | TaskMinder</title>
+    <link rel="icon" href="../img/logo.png" type="image/png">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/regular/style.css">
+    <link rel="stylesheet" href="../css/tokens.css?v=<?php echo @filemtime(__DIR__ . '/../css/tokens.css') ?: '2'; ?>">
+    <link rel="stylesheet" href="../css/app-shell.css?v=<?php echo @filemtime(__DIR__ . '/../css/app-shell.css') ?: '2'; ?>">
+    <link rel="stylesheet" href="../css/style-dashboard.css?v=<?php echo @filemtime(__DIR__ . '/../css/style-dashboard.css') ?: '2'; ?>">
+    <link rel="stylesheet" href="../css/style-admin.css?v=<?php echo @filemtime(__DIR__ . '/../css/style-admin.css') ?: '2'; ?>">
 </head>
 
-<body id="body-pd">
+<body>
+    <a href="#main-content" class="skip-link">Lewati ke tabel pengguna</a>
 
-    <!-- HEADER STARTS -->
+    <?php if ($flash): ?>
+        <div id="tm-flash-data"
+             data-type="<?php echo htmlspecialchars($flash['type'] ?? 'success', ENT_QUOTES, 'UTF-8'); ?>"
+             data-message="<?php echo htmlspecialchars($flash['message'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
+             hidden></div>
+    <?php endif; ?>
 
-    <header class="header" id="header">
-        <div class="header_toggle">
-            <i class='bx bx-menu' id="header-toggle"></i>
-        </div>
-        <!-- <div class="header_btn_plus">
-            <a href="add-page.php"><i class='bx bx-plus'></i></a>
-        </div> -->
-        <div class="header_img" id="profile-menu">
-            <img src="../img/profile-picture.png" alt="">
-            <div class="profile-options">
-                <a href="#" class="profile-option" id="profile-link"><?php echo $_SESSION['username']; ?></a>
+    <div class="app-shell">
+        <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+
+        <!-- ADMIN SIDEBAR -->
+        <aside class="app-sidebar" id="app-sidebar" aria-label="Navigasi admin">
+            <div class="sidebar-header">
+                <a href="index-admin.php" class="sidebar-brand">
+                    <span class="sidebar-brand-mark">
+                        <img src="../img/logo.png" alt="Logo TaskMinder">
+                    </span>
+                    <span class="sidebar-brand-text">
+                        <span class="sidebar-brand-name">TaskMinder</span>
+                        <span class="sidebar-brand-tag">Admin Panel</span>
+                    </span>
+                </a>
+                <button type="button" class="sidebar-collapse-btn" id="sidebar-collapse-btn" aria-label="Perkecil atau perluas sidebar" aria-expanded="true">
+                    <i class="ph ph-sidebar-simple"></i>
+                </button>
             </div>
-        </div>
-    </header>
 
-    <!-- HEADER ENDS -->
+            <nav class="sidebar-nav">
+                <span class="sidebar-section-label">Administrasi</span>
+                <a href="index-admin.php" class="nav-item is-active" data-tooltip="Data Pengguna" aria-current="page">
+                    <i class="ph ph-users"></i>
+                    <span class="nav-item-label">Data Pengguna</span>
+                    <span class="nav-item-badge"><?php echo $totalUsersAll; ?></span>
+                </a>
+                <a href="index-admin-log-user.php" class="nav-item" data-tooltip="Log Aktivitas">
+                    <i class="ph ph-activity"></i>
+                    <span class="nav-item-label">Log Aktivitas</span>
+                </a>
 
+                <div class="sidebar-divider"></div>
+                <a href="../index.php" class="nav-item" data-tooltip="Lihat Situs">
+                    <i class="ph ph-globe"></i>
+                    <span class="nav-item-label">Lihat Situs</span>
+                </a>
+            </nav>
 
-    <!-- NAVBAR STARTS -->
-
-    <div class="l-navbar" id="nav-bar">
-        <nav class="nav">
-            <div>
-                <a href="#" class="nav_logo"><img src="../img/logo.png" alt=""></i> <span class="nav_logo-name">ADMIN ONLY!</span> </a>
-                <div class="nav_list">
-                    <a href="#" class="nav_link active"> <i class='bx bxs-user'></i><span class="nav_name">Data User</span> </a>
-                    <a href="index-admin-log-user.php" class="nav_link"> <i class='bx bxs-objects-vertical-bottom'></i><span class="nav_name">Logs user</span> </a>
-                </div>
+            <div class="sidebar-footer">
+                <a href="../proses/logout-admin.php" class="nav-item is-danger" data-tooltip="Keluar">
+                    <i class="ph ph-sign-out"></i>
+                    <span class="nav-item-label">Keluar</span>
+                </a>
             </div>
-            <a href="../proses/logout-admin.php" class="nav_link"> <i class='bx bx-log-out nav_icon'></i> <span class="nav_name">SignOut</span> </a>
-        </nav>
-    </div>
+        </aside>
 
-    <!-- NAVBAR ENDS -->
-
-
-
-    <!-- MAIN PAGE STARTS -->
-
-    <div class="main-page">
-        <!-- Container untuk form pencarian -->
-        <div class="container">
-            <h2>Data Users</h2>
-            <!-- Form pencarian data berdasarkan ID Pembeli atau Nama -->
-            <form action="" method="post">
-                <div class="search-bar">
-                    <input type="text" class="search-input" placeholder="Search by ID User atau Nama" name="searchTerm">
-                    <button class="search-btn" type="submit">Search</button>
+        <!-- MAIN AREA -->
+        <div class="app-main">
+            <header class="app-topbar">
+                <div class="topbar-left">
+                    <button type="button" class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Buka menu navigasi" aria-expanded="false">
+                        <i class="ph ph-list"></i>
+                    </button>
+                    <div class="topbar-title-group">
+                        <h1 class="topbar-title">Manajemen Pengguna</h1>
+                        <span class="topbar-subtitle">Kelola akun terdaftar di TaskMinder</span>
+                    </div>
                 </div>
-            </form>
 
-            <!-- Tabel untuk menampilkan data -->
-            <table class="custom-table" style="box-shadow: 0px 0px 0.8px 0px #000000;">
-                <thead>
-                    <!-- Header kolom-kolom pada tabel -->
-                    <tr>
-                        <th>ID User</th>
-                        <th>Name</th>
-                        <th>Username</th>
-                        <th>Email</th>
-                        <th>Action</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <!-- Menampilkan data dari database -->
-                    <?php
-                    // Include file koneksi database
-                    include "../proses/koneksi.php";
-
-                    // Konfigurasi Pagination
-                    $limit = 5;
-                    $page = isset($_GET['page']) ? $_GET['page'] : 1;
-                    $start = ($page - 1) * $limit;
-
-                    // Query untuk mengambil data dengan pagination dan kata kunci search
-                    $searchTerm = isset($_POST['searchTerm']) ? $_POST['searchTerm'] : ''; // Mendapatkan nilai pencarian dari form (jika ada)
-                    $whereClause = '';
-
-                    if (!empty($searchTerm)) {
-                        // Membuat klausa WHERE jika terdapat kata kunci pencarian
-                        $whereClause = "WHERE id_user LIKE '%$searchTerm%' OR name LIKE '%$searchTerm%'";
-                    }
-
-                    $query = "SELECT id_user, name, username, email FROM users
-                                $whereClause
-                                LIMIT $start, $limit"; // Membuat query SQL dengan klausa WHERE (jika ada) dan LIMIT untuk paginasi
-                    $result = $koneksi->query($query); // Menjalankan query pada database
-
-                    if ($result->num_rows > 0) {
-                        while ($row = $result->fetch_assoc()) {
-                            // Menampilkan baris data dalam tabel
-                            echo "<tr class='text-center'>";
-                            echo "<td>" . $row["id_user"] . "</td>";
-                            echo "<td>" . $row["name"] . "</td>";
-                            echo "<td>" . $row["username"] . "</td>";
-                            echo "<td>" . $row["email"] . "</td>";
-                            echo '<td>
-                <a href="#" class="btn btn-danger" data-bs-toggle="modal" data-bs-target="#deleteModal' . $row["id_user"] . '">Delete</a>
-            </td>';
-                            echo "</tr>";
-
-                            // Modal untuk delete
-                            echo '<div class="modal fade" id="deleteModal' . $row["id_user"] . '" tabindex="-1" role="dialog" aria-labelledby="deleteModalLabel" aria-hidden="true">
-                <div class="modal-dialog" role="document">
-                    <div class="modal-content">
-                        <div class="modal-header">
-                            <h5 class="modal-title" id="deleteModalLabel">Konfirmasi Delete</h5>
-                            <button type="button" class="close" data-bs-dismiss="modal" aria-label="Close">
-                                <span aria-hidden="true">&times;</span>
-                            </button>
-                        </div>
-                        <div class="modal-body">
-                            Apakah Anda yakin ingin menghapus data ini?
-                        </div>
-                        <div class="modal-footer">
-                            <a href="proses-delete.php?id_user=' . $row["id_user"] . '" class="btn btn-danger">Delete</a>
-                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <div class="topbar-right">
+                    <div class="profile-menu" id="profile-menu">
+                        <button type="button" class="profile-trigger" id="profile-trigger" aria-expanded="false" aria-haspopup="menu">
+                            <span class="profile-avatar"><?php echo htmlspecialchars($adminInitial, ENT_QUOTES, 'UTF-8'); ?></span>
+                            <span class="profile-name"><?php echo htmlspecialchars($adminUser, ENT_QUOTES, 'UTF-8'); ?></span>
+                            <i class="ph ph-caret-down profile-chevron"></i>
+                        </button>
+                        <div class="profile-dropdown" role="menu">
+                            <div class="profile-dropdown-header">
+                                <div class="profile-dropdown-role">Administrator</div>
+                                <div class="profile-dropdown-user"><?php echo htmlspecialchars($adminUser, ENT_QUOTES, 'UTF-8'); ?></div>
+                            </div>
+                            <a href="index-admin-log-user.php" class="dropdown-item" role="menuitem">
+                                <i class="ph ph-activity"></i>
+                                <span>Log Aktivitas</span>
+                            </a>
+                            <a href="../proses/logout-admin.php" class="dropdown-item is-danger" role="menuitem">
+                                <i class="ph ph-sign-out"></i>
+                                <span>Keluar</span>
+                            </a>
                         </div>
                     </div>
                 </div>
-            </div>';
-                        }
-                    } else {
-                        // Menampilkan pesan jika data tidak ditemukan
-                        echo "<tr><td colspan='7'>Data not found.</td></tr>";
-                    }
+            </header>
 
-                    $koneksi->close(); // Menutup koneksi ke database
-                    ?>
-                </tbody>
-            </table>
+            <main class="app-content" id="main-content">
+                <section class="stats-grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));">
+                    <article class="stat-card">
+                        <div>
+                            <div class="stat-label">Total Pengguna</div>
+                            <div class="stat-value"><?php echo $totalUsersAll; ?></div>
+                        </div>
+                        <div class="stat-icon is-accent"><i class="ph ph-users"></i></div>
+                    </article>
 
-            <!-- Pagination -->
-            <?php
-            // Include file koneksi database
-            include "../proses/koneksi.php";
+                    <article class="stat-card">
+                        <div>
+                            <div class="stat-label">Total Tugas Tersimpan</div>
+                            <div class="stat-value"><?php echo $totalTasksAll; ?></div>
+                        </div>
+                        <div class="stat-icon is-warning"><i class="ph ph-clipboard-text"></i></div>
+                    </article>
+                </section>
 
-            // Query untuk mendapatkan total data
-            $queryTotal = "SELECT COUNT(id_user) as total FROM users";
-            $resultTotal = $koneksi->query($queryTotal);
-            $dataTotal = $resultTotal->fetch_assoc();
-            $totalPages = ceil($dataTotal['total'] / $limit);
+                <section class="admin-table-card" aria-label="Daftar pengguna">
+                    <div class="admin-table-toolbar">
+                        <form action="index-admin.php" method="get" class="admin-search-form">
+                            <div class="admin-search-wrap">
+                                <i class="ph ph-magnifying-glass"></i>
+                                <input type="search"
+                                       name="q"
+                                       data-quick-search
+                                       value="<?php echo htmlspecialchars($searchTerm, ENT_QUOTES, 'UTF-8'); ?>"
+                                       placeholder="Cari ID, nama, username, atau email..."
+                                       aria-label="Cari pengguna">
+                            </div>
+                            <button type="submit" class="tm-btn tm-btn-primary tm-btn-sm">Cari</button>
+                            <?php if ($searchTerm !== ''): ?>
+                                <a href="index-admin.php" class="tm-btn tm-btn-secondary tm-btn-sm">Reset</a>
+                            <?php endif; ?>
+                        </form>
 
-            // Menentukan halaman saat ini
-            $current_page = isset($_GET['page']) ? $_GET['page'] : 1;
+                        <span class="tm-badge tm-badge-neutral tabular-nums">
+                            Menampilkan <?php echo count($users); ?> dari <?php echo $filteredTotal; ?> pengguna
+                        </span>
+                    </div>
 
-            // Menampilkan tombol "Previous" jika halaman saat ini lebih dari 1
-            echo '<ul class="pagination justify-content-center">';
-            if ($current_page > 1) {
-                echo '<li class="page-item"><a class="page-link" href="?page=' . ($current_page - 1) . '">Previous</a></li>';
-            }
+                    <div class="table-scroll">
+                        <table class="tm-table">
+                            <thead>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>Pengguna</th>
+                                    <th>Username</th>
+                                    <th>Email</th>
+                                    <th style="text-align: right;">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php if (count($users) > 0): ?>
+                                    <?php foreach ($users as $u): ?>
+                                        <?php $init = strtoupper(substr($u['name'] ?: $u['username'], 0, 1)); ?>
+                                        <tr>
+                                            <td><span class="id-pill">#<?php echo (int) $u['id_user']; ?></span></td>
+                                            <td>
+                                                <div class="user-cell">
+                                                    <span class="user-initial-avatar"><?php echo htmlspecialchars($init, ENT_QUOTES, 'UTF-8'); ?></span>
+                                                    <span class="user-name-primary"><?php echo htmlspecialchars($u['name'], ENT_QUOTES, 'UTF-8'); ?></span>
+                                                </div>
+                                            </td>
+                                            <td><span class="user-handle">@<?php echo htmlspecialchars($u['username'], ENT_QUOTES, 'UTF-8'); ?></span></td>
+                                            <td><?php echo htmlspecialchars($u['email'], ENT_QUOTES, 'UTF-8'); ?></td>
+                                            <td style="text-align: right;">
+                                                <button type="button"
+                                                        class="tm-btn tm-btn-danger-soft tm-btn-sm"
+                                                        data-delete-user-id="<?php echo (int) $u['id_user']; ?>"
+                                                        data-delete-user-name="<?php echo htmlspecialchars($u['name'] . ' (@' . $u['username'] . ')', ENT_QUOTES, 'UTF-8'); ?>">
+                                                    <i class="ph ph-trash"></i>
+                                                    <span>Hapus</span>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                <?php else: ?>
+                                    <tr>
+                                        <td colspan="5" class="table-empty-cell">
+                                            Data pengguna tidak ditemukan untuk kata kunci tersebut.
+                                        </td>
+                                    </tr>
+                                <?php endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
 
-            // Menampilkan nomor-nomor halaman
-            for ($i = 1; $i <= $totalPages; $i++) {
-                echo '<li class="page-item ' . ($current_page == $i ? 'active' : '') . '"><a class="page-link" href="?page=' . $i . '">' . $i . '</a></li>';
-            }
-
-            // Menampilkan tombol "Next" jika halaman saat ini kurang dari total halaman
-            if ($current_page < $totalPages) {
-                echo '<li class="page-item"><a class="page-link" href="?page=' . ($current_page + 1) . '">Next</a></li>';
-            }
-
-            echo '</ul>';
-
-            $koneksi->close();
-            ?>
+                    <div class="admin-table-footer">
+                        <span class="tabular-nums">Halaman <?php echo $currentPage; ?> dari <?php echo $totalPages; ?></span>
+                        <ul class="tm-pagination" aria-label="Paginasi pengguna">
+                            <li>
+                                <?php if ($currentPage > 1): ?>
+                                    <a class="tm-page-btn" href="?page=<?php echo $currentPage - 1 . $queryParam; ?>">Sebelumnya</a>
+                                <?php else: ?>
+                                    <button class="tm-page-btn" disabled>Sebelumnya</button>
+                                <?php endif; ?>
+                            </li>
+                            <?php for ($i = 1; $i <= $totalPages; $i++): ?>
+                                <li>
+                                    <a class="tm-page-btn <?php echo $currentPage === $i ? 'is-active' : ''; ?>"
+                                       href="?page=<?php echo $i . $queryParam; ?>">
+                                        <?php echo $i; ?>
+                                    </a>
+                                </li>
+                            <?php endfor; ?>
+                            <li>
+                                <?php if ($currentPage < $totalPages): ?>
+                                    <a class="tm-page-btn" href="?page=<?php echo $currentPage + 1 . $queryParam; ?>">Berikutnya</a>
+                                <?php else: ?>
+                                    <button class="tm-page-btn" disabled>Berikutnya</button>
+                                <?php endif; ?>
+                            </li>
+                        </ul>
+                    </div>
+                </section>
+            </main>
         </div>
     </div>
 
-    <!-- MAIN PAGE ENDS -->
+    <!-- CONFIRM DELETE USER MODAL -->
+    <dialog class="tm-dialog" id="delete-user-dialog" aria-labelledby="delete-user-title">
+        <div class="dialog-body" style="gap: 14px;">
+            <div class="confirm-icon-wrap">
+                <i class="ph ph-user-minus"></i>
+            </div>
+            <div>
+                <h2 class="dialog-title" id="delete-user-title">Hapus akun pengguna?</h2>
+                <p class="dialog-subtitle" style="margin-top: 6px; font-size: 14px; line-height: 1.55;">
+                    Pengguna <strong id="delete-user-label" style="color: var(--text-primary);"></strong> akan dihapus secara permanen dari sistem.
+                </p>
+            </div>
+        </div>
+        <div class="dialog-footer">
+            <button type="button" class="tm-btn tm-btn-secondary" data-dialog-close>Batal</button>
+            <a href="#" class="tm-btn tm-btn-danger" id="delete-user-confirm-link">
+                <i class="ph ph-trash"></i>
+                <span>Ya, Hapus</span>
+            </a>
+        </div>
+    </dialog>
 
+    <script src="../js/app-ui.js?v=<?php echo @filemtime(__DIR__ . '/../js/app-ui.js') ?: '2'; ?>"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const dlg = document.getElementById('delete-user-dialog');
+            const label = document.getElementById('delete-user-label');
+            const confirmLink = document.getElementById('delete-user-confirm-link');
 
-
-
-
-
-
-
-    <script src="../js/alert-delete.js"></script>
-    <script src="../js/dashboard.js"></script>
-    <script src="../js/dropdown-profile-dashboard.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL" crossorigin="anonymous"></script>
+            document.querySelectorAll('[data-delete-user-id]').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    label.textContent = btn.dataset.deleteUserName || 'ini';
+                    confirmLink.href = 'proses-delete.php?id_user=' + encodeURIComponent(btn.dataset.deleteUserId);
+                    dlg.showModal();
+                });
+            });
+        });
+    </script>
 </body>
 
 </html>

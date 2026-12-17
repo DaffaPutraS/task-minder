@@ -1,204 +1,504 @@
 <?php
-//inisialisasi session 
 session_start();
 
-//mengecek username pada session
 if (!isset($_SESSION['username'])) {
-    $_SESSION['msg'] = 'anda harus login untuk mengakses halaman ini';
+    $_SESSION['msg'] = 'Anda harus login untuk mengakses halaman ini';
     header('Location: login-page.php');
+    exit();
 }
+
+require('proses/koneksi.php');
+
+$username = $_SESSION['username'];
+$flash = $_SESSION['flash'] ?? null;
+unset($_SESSION['flash']);
+
+// Ambil semua tugas milik user dengan prepared statement, diurutkan dari deadline terdekat
+$stmt = $koneksi->prepare('SELECT task_id, task_name, date, description FROM task WHERE username = ? ORDER BY date ASC, task_id DESC');
+$stmt->bind_param('s', $username);
+$stmt->execute();
+$result = $stmt->get_result();
+
+date_default_timezone_set('Asia/Jakarta');
+$today = new DateTime('today');
+$tasks = [];
+$countTotal = 0;
+$countSoon = 0;
+$countOverdue = 0;
+$countUpcoming = 0;
+
+$monthsId = [
+    1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 'Jun',
+    7 => 'Jul', 8 => 'Agu', 9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des'
+];
+
+while ($row = $result->fetch_assoc()) {
+    $countTotal++;
+    $dateStr = $row['date'];
+    $status = 'upcoming';
+    $badgeLabel = 'Terjadwal';
+    $formattedDate = $dateStr;
+    $daysDiff = 999;
+
+    if (!empty($dateStr)) {
+        try {
+            $target = new DateTime($dateStr);
+            $daysDiff = (int) $today->diff($target)->format('%r%a');
+            $formattedDate = (int) $target->format('j') . ' ' . $monthsId[(int) $target->format('n')] . ' ' . $target->format('Y');
+
+            if ($daysDiff < 0) {
+                $status = 'overdue';
+                $badgeLabel = 'Terlewat ' . abs($daysDiff) . ' hari';
+                $countOverdue++;
+            } elseif ($daysDiff === 0) {
+                $status = 'soon';
+                $badgeLabel = 'Hari ini';
+                $countSoon++;
+            } elseif ($daysDiff === 1) {
+                $status = 'soon';
+                $badgeLabel = 'Besok';
+                $countSoon++;
+            } elseif ($daysDiff <= 3) {
+                $status = 'soon';
+                $badgeLabel = $daysDiff . ' hari lagi';
+                $countSoon++;
+            } else {
+                $status = 'upcoming';
+                $badgeLabel = $daysDiff . ' hari lagi';
+                $countUpcoming++;
+            }
+        } catch (Exception $e) {
+            $countUpcoming++;
+        }
+    } else {
+        $countUpcoming++;
+    }
+
+    $row['status'] = $status;
+    $row['badge_label'] = $badgeLabel;
+    $row['formatted_date'] = $formattedDate;
+    $row['days_diff'] = $daysDiff;
+    $tasks[] = $row;
+}
+$stmt->close();
+
+$daysId = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+$todayDisplay = $daysId[(int) $today->format('w')] . ', ' . (int) $today->format('j') . ' ' . $monthsId[(int) $today->format('n')] . ' ' . $today->format('Y');
+$userInitial = strtoupper(substr($username, 0, 1));
 ?>
-
-
 <!DOCTYPE html>
-<html lang="en">
+<html lang="id">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dashboard | TaskMinder</title>
-    <!-- Link Bootstrap CSS -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.0.0-beta1/dist/css/bootstrap.min.css">
-    
-    <!-- Link Bootstrap JavaScript -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.0.0-beta1/dist/js/bootstrap.bundle.min.js">
-    
-    <!-- Link jQuery -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.2.1/jquery.min.js">
-    
-    <!-- Link boxicons -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/boxicons@latest/css/boxicons.min.css">
-    
-    <!-- Link Font Awesome -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
-    
-    <!-- Link CSS -->
-    <link rel="stylesheet" href="css/style-dashboard.css">
-
-    <!-- SweetAlert2 CSS -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11.0.18/dist/sweetalert2.min.css">
-
-    <!-- SweetAlert2 JS -->
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.0.18/dist/sweetalert2.all.min.js"></script>
-    
-    <!-- Link JavaScript -->
-    <script src="js/dashboard-scripts.js"></script>
-    
-    <!-- Icon Title Link-->
-    <link rel="Icon" href="img/logo.png" type="image/x-icon">
+    <link rel="icon" href="img/logo.png" type="image/png">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/regular/style.css">
+    <link rel="stylesheet" href="css/tokens.css?v=<?php echo @filemtime(__DIR__ . '/css/tokens.css') ?: '2'; ?>">
+    <link rel="stylesheet" href="css/app-shell.css?v=<?php echo @filemtime(__DIR__ . '/css/app-shell.css') ?: '2'; ?>">
+    <link rel="stylesheet" href="css/style-dashboard.css?v=<?php echo @filemtime(__DIR__ . '/css/style-dashboard.css') ?: '2'; ?>">
 </head>
 
-<body id="body-pd">
-    <!-- HEADER STARTS -->
+<body>
+    <a href="#main-content" class="skip-link">Lewati ke konten utama</a>
 
-    <header class="header" id="header">
-        <div class="header_toggle">
-            <i class='bx bx-menu' id="header-toggle"></i>
-        </div>
-        <div class="header_btn_plus">
-            <a href="add-page.php"><i class='bx bx-plus'></i></a>
-        </div>
-        <div class="header_img" id="profile-menu">
-            <img src="img/profile-picture.png" alt="">
-            <div class="profile-options">
-                <a href="#" class="profile-option" id="profile-link"><?php echo $_SESSION['username']; ?></a>
+    <?php if ($flash): ?>
+        <div id="tm-flash-data"
+             data-type="<?php echo htmlspecialchars($flash['type'] ?? 'success', ENT_QUOTES, 'UTF-8'); ?>"
+             data-message="<?php echo htmlspecialchars($flash['message'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
+             hidden></div>
+    <?php endif; ?>
+
+    <div class="app-shell">
+        <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+
+        <!-- SIDEBAR -->
+        <aside class="app-sidebar" id="app-sidebar" aria-label="Navigasi utama">
+            <div class="sidebar-header">
+                <a href="dashboard.php" class="sidebar-brand">
+                    <span class="sidebar-brand-mark">
+                        <img src="img/logo.png" alt="Logo TaskMinder">
+                    </span>
+                    <span class="sidebar-brand-text">
+                        <span class="sidebar-brand-name">TaskMinder</span>
+                        <span class="sidebar-brand-tag">Workspace</span>
+                    </span>
+                </a>
+                <button type="button"
+                        class="sidebar-collapse-btn"
+                        id="sidebar-collapse-btn"
+                        aria-label="Perkecil atau perluas sidebar"
+                        aria-expanded="true">
+                    <i class="ph ph-sidebar-simple"></i>
+                </button>
             </div>
-        </div>
-    </header>
 
-    <!-- HEADER ENDS -->
+            <nav class="sidebar-nav">
+                <span class="sidebar-section-label">Menu Utama</span>
+                <a href="dashboard.php" class="nav-item is-active" data-tooltip="Dashboard" aria-current="page">
+                    <i class="ph ph-squares-four"></i>
+                    <span class="nav-item-label">Dashboard</span>
+                    <span class="nav-item-badge" id="nav-total-badge"><?php echo $countTotal; ?></span>
+                </a>
+                <a href="calendar-page.php" class="nav-item" data-tooltip="Kalender">
+                    <i class="ph ph-calendar-blank"></i>
+                    <span class="nav-item-label">Kalender</span>
+                </a>
 
+                <div class="sidebar-divider"></div>
+                <span class="sidebar-section-label">Aksi Cepat</span>
+                <a href="add-page.php" class="nav-item" data-tooltip="Tambah Tugas" data-open-create>
+                    <i class="ph ph-plus-circle"></i>
+                    <span class="nav-item-label">Tambah Tugas</span>
+                </a>
+                <a href="index.php" class="nav-item" data-tooltip="Beranda">
+                    <i class="ph ph-house"></i>
+                    <span class="nav-item-label">Beranda</span>
+                </a>
+            </nav>
 
-    <!-- NAVBAR STARTS -->
-
-    <div class="l-navbar" id="nav-bar">
-        <nav class="nav">
-            <div>
-                <a href="#" class="nav_logo"><img src="img/logo.png" alt=""></i> <span class="nav_logo-name">TaskMinder</span> </a>
-                <div class="nav_list">
-                    <a href="#" class="nav_link active"> <i class='bx bx-grid-alt nav_icon'></i><span class="nav_name">Dashboard</span> </a>
-                    <a href="calendar-page.php" class="nav_link"> <i class='bx bxs-calendar nav_icon'></i> <span class="nav_name">Calendar</span> </a>
-                </div>
+            <div class="sidebar-footer">
+                <a href="proses/logout.php" class="nav-item is-danger" data-tooltip="Keluar">
+                    <i class="ph ph-sign-out"></i>
+                    <span class="nav-item-label">Keluar</span>
+                </a>
             </div>
-            <a href="proses/logout.php" class="nav_link"> <i class='bx bx-log-out nav_icon'></i> <span class="nav_name">SignOut</span> </a>
-        </nav>
-    </div>
-    
-    <!-- NAVBAR ENDS -->
+        </aside>
 
-    
-    <!-- MAIN PAGE STARTS -->
-
-    <div class="main-page">
-        <!-- Logika untuk narik data menggunakan bahasa PHP -->
-        <?php
-        require("proses/koneksi.php");
-
-        // Mengambil nilai user_id dari session
-        $username = isset($_SESSION['username']) ? $_SESSION['username'] : null;
-
-        // Mengambil data tugas (task) dari database berdasarkan username pengguna
-        $retrieveData = mysqli_query($koneksi, "SELECT * FROM task WHERE username = '$username'");
-
-        // Menentukan halaman saat ini (jika tidak diset, default ke halaman 1)
-        $page = (isset($_GET['page'])) ? (int) $_GET['page'] : 1;
-
-        // Limit data per page
-        $limit = 5;
-        $limitStart = ($page - 1) * $limit;
-
-        // Untuk ngisi nomor auto increment
-        $no = $limitStart + 1;
-        while ($row = mysqli_fetch_array($retrieveData)) {
-        ?>
-            <div class="card-container">
-                <div class="card work">
-                    <div class="img-section">
-                        <img src="img/vektor-task.png" alt="">
+        <!-- MAIN WORKSPACE -->
+        <div class="app-main">
+            <header class="app-topbar">
+                <div class="topbar-left">
+                    <button type="button"
+                            class="mobile-menu-btn"
+                            id="mobile-menu-btn"
+                            aria-label="Buka menu navigasi"
+                            aria-expanded="false">
+                        <i class="ph ph-list"></i>
+                    </button>
+                    <div class="topbar-title-group">
+                        <h1 class="topbar-title">Dashboard Tugas</h1>
+                        <span class="topbar-subtitle tabular-nums"><?php echo htmlspecialchars($todayDisplay, ENT_QUOTES, 'UTF-8'); ?></span>
                     </div>
-                    <div class="card-desc">
-                        <div class="card-header">
-                            <div class="card-title"><?php echo $row['task_name']; ?></div>
-                            <div class="toggle-dots">
-                                <div class="card-menu" onclick="toggleDropdown(this)">
-                                    <i class="fa-solid fa-ellipsis-vertical"></i>
-                                    <div class="dropdown-content">
-                                        <a href="edit-page.php?task_id=<?php echo $row['task_id']; ?>">Edit</a>
-                                        <a href="detail-page.php?task_id=<?php echo $row['task_id']; ?>">Detail</a>
-                                        <a href="proses/delete.php?task_id=<?php echo $row['task_id']; ?>">Delete</a>
+                </div>
+
+                <div class="topbar-right">
+                    <button type="button" class="tm-btn tm-btn-primary tm-btn-sm" data-open-create>
+                        <i class="ph ph-plus"></i>
+                        <span>Tugas Baru</span>
+                    </button>
+
+                    <div class="profile-menu" id="profile-menu">
+                        <button type="button" class="profile-trigger" id="profile-trigger" aria-expanded="false" aria-haspopup="menu">
+                            <span class="profile-avatar">
+                                <img src="img/profile-picture.png" alt="Foto profil <?php echo htmlspecialchars($username, ENT_QUOTES, 'UTF-8'); ?>" onerror="this.remove(); this.parentElement.textContent='<?php echo $userInitial; ?>';">
+                            </span>
+                            <span class="profile-name"><?php echo htmlspecialchars($username, ENT_QUOTES, 'UTF-8'); ?></span>
+                            <i class="ph ph-caret-down profile-chevron"></i>
+                        </button>
+                        <div class="profile-dropdown" role="menu">
+                            <div class="profile-dropdown-header">
+                                <div class="profile-dropdown-role">Akun Aktif</div>
+                                <div class="profile-dropdown-user"><?php echo htmlspecialchars($username, ENT_QUOTES, 'UTF-8'); ?></div>
+                            </div>
+                            <a href="calendar-page.php" class="dropdown-item" role="menuitem">
+                                <i class="ph ph-calendar-blank"></i>
+                                <span>Lihat Kalender</span>
+                            </a>
+                            <a href="proses/logout.php" class="dropdown-item is-danger" role="menuitem">
+                                <i class="ph ph-sign-out"></i>
+                                <span>Keluar</span>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <main class="app-content" id="main-content">
+                <!-- Greeting -->
+                <section class="dashboard-intro">
+                    <div>
+                        <h2 class="dashboard-greeting">Halo, <span><?php echo htmlspecialchars($username, ENT_QUOTES, 'UTF-8'); ?></span></h2>
+                        <p class="dashboard-subcopy">Pantau tenggat waktu dan selesaikan prioritas tugas Anda hari ini.</p>
+                    </div>
+                    <div class="dashboard-intro-actions">
+                        <a href="calendar-page.php" class="tm-btn tm-btn-secondary">
+                            <i class="ph ph-calendar-dots"></i>
+                            <span>Buka Kalender</span>
+                        </a>
+                    </div>
+                </section>
+
+                <!-- Summary Bento Cards -->
+                <section class="stats-grid" aria-label="Ringkasan tugas">
+                    <article class="stat-card">
+                        <div>
+                            <div class="stat-label">Total Tugas Aktif</div>
+                            <div class="stat-value" id="stat-total"><?php echo $countTotal; ?></div>
+                        </div>
+                        <div class="stat-icon is-accent"><i class="ph ph-stack"></i></div>
+                    </article>
+
+                    <article class="stat-card">
+                        <div>
+                            <div class="stat-label">Jatuh Tempo ≤ 3 Hari</div>
+                            <div class="stat-value" id="stat-soon"><?php echo $countSoon; ?></div>
+                        </div>
+                        <div class="stat-icon is-warning"><i class="ph ph-hourglass-high"></i></div>
+                    </article>
+
+                    <article class="stat-card">
+                        <div>
+                            <div class="stat-label">Melewati Tenggat</div>
+                            <div class="stat-value" id="stat-overdue"><?php echo $countOverdue; ?></div>
+                        </div>
+                        <div class="stat-icon is-danger"><i class="ph ph-warning-circle"></i></div>
+                    </article>
+                </section>
+
+                <!-- Filter & Search Toolbar -->
+                <section class="tasks-toolbar" aria-label="Pencarian dan filter tugas">
+                    <div class="toolbar-search">
+                        <i class="ph ph-magnifying-glass"></i>
+                        <input type="search"
+                               id="task-search"
+                               data-quick-search
+                               placeholder="Cari judul atau deskripsi tugas..."
+                               aria-label="Cari tugas">
+                        <span class="search-kbd" aria-hidden="true">Ctrl K</span>
+                    </div>
+
+                    <div class="toolbar-controls">
+                        <div class="filter-pills" role="tablist" aria-label="Filter status tugas">
+                            <button type="button" class="filter-pill is-active" data-filter="all" role="tab" aria-selected="true">
+                                Semua <span class="filter-count" data-count="all"><?php echo $countTotal; ?></span>
+                            </button>
+                            <button type="button" class="filter-pill" data-filter="soon" role="tab" aria-selected="false">
+                                Segera <span class="filter-count" data-count="soon"><?php echo $countSoon; ?></span>
+                            </button>
+                            <button type="button" class="filter-pill" data-filter="overdue" role="tab" aria-selected="false">
+                                Terlewat <span class="filter-count" data-count="overdue"><?php echo $countOverdue; ?></span>
+                            </button>
+                            <button type="button" class="filter-pill" data-filter="upcoming" role="tab" aria-selected="false">
+                                Terjadwal <span class="filter-count" data-count="upcoming"><?php echo $countUpcoming; ?></span>
+                            </button>
+                        </div>
+
+                        <select id="task-sort" class="sort-select" aria-label="Urutkan tugas">
+                            <option value="date-asc">Tenggat Terdekat</option>
+                            <option value="date-desc">Tenggat Terjauh</option>
+                            <option value="title-asc">Judul A–Z</option>
+                        </select>
+
+                        <div class="view-switcher" role="group" aria-label="Mode tampilan">
+                            <button type="button" class="view-btn is-active" data-view="grid" aria-label="Tampilan grid" title="Tampilan Grid">
+                                <i class="ph ph-squares-four"></i>
+                            </button>
+                            <button type="button" class="view-btn" data-view="list" aria-label="Tampilan daftar" title="Tampilan Daftar">
+                                <i class="ph ph-list-bullets"></i>
+                            </button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Task Cards Grid -->
+                <section aria-label="Daftar tugas">
+                    <div class="tasks-grid" id="tasks-grid">
+                        <?php foreach ($tasks as $idx => $task): ?>
+                            <article class="task-card"
+                                     style="--card-index: <?php echo $idx; ?>;"
+                                     data-task-id="<?php echo (int) $task['task_id']; ?>"
+                                     data-title="<?php echo htmlspecialchars($task['task_name'], ENT_QUOTES, 'UTF-8'); ?>"
+                                     data-date="<?php echo htmlspecialchars($task['date'], ENT_QUOTES, 'UTF-8'); ?>"
+                                     data-formatted-date="<?php echo htmlspecialchars($task['formatted_date'], ENT_QUOTES, 'UTF-8'); ?>"
+                                     data-description="<?php echo htmlspecialchars($task['description'], ENT_QUOTES, 'UTF-8'); ?>"
+                                     data-status="<?php echo $task['status']; ?>"
+                                     data-badge="<?php echo htmlspecialchars($task['badge_label'], ENT_QUOTES, 'UTF-8'); ?>"
+                                     tabindex="0"
+                                     role="button"
+                                     aria-label="Lihat detail tugas <?php echo htmlspecialchars($task['task_name'], ENT_QUOTES, 'UTF-8'); ?>">
+                                <div class="task-card-body">
+                                    <div class="task-card-top">
+                                        <span class="tm-badge tm-badge-<?php echo $task['status']; ?>">
+                                            <span class="tm-badge-dot"></span>
+                                            <?php echo htmlspecialchars($task['badge_label'], ENT_QUOTES, 'UTF-8'); ?>
+                                        </span>
+                                    </div>
+                                    <h3 class="task-card-title"><?php echo htmlspecialchars($task['task_name'], ENT_QUOTES, 'UTF-8'); ?></h3>
+                                    <p class="task-card-desc"><?php echo htmlspecialchars($task['description'], ENT_QUOTES, 'UTF-8'); ?></p>
+                                </div>
+
+                                <div class="task-card-footer">
+                                    <span class="task-date">
+                                        <i class="ph ph-calendar-blank"></i>
+                                        <?php echo htmlspecialchars($task['formatted_date'], ENT_QUOTES, 'UTF-8'); ?>
+                                    </span>
+
+                                    <div class="task-card-actions">
+                                        <button type="button" class="task-action-btn" data-action="detail" title="Detail tugas" aria-label="Lihat detail tugas">
+                                            <i class="ph ph-eye"></i>
+                                        </button>
+                                        <button type="button" class="task-action-btn" data-action="edit" title="Edit tugas" aria-label="Edit tugas">
+                                            <i class="ph ph-pencil-simple"></i>
+                                        </button>
+                                        <button type="button" class="task-action-btn is-delete" data-action="delete" title="Hapus tugas" aria-label="Hapus tugas">
+                                            <i class="ph ph-trash"></i>
+                                        </button>
                                     </div>
                                 </div>
-                            </div>
-                        </div>
-                        <div class="card-time"><?php echo $row['date']; ?></div>
-                        <p class="recent" id="description"><?php echo $row['description']; ?></p>
+                            </article>
+                        <?php endforeach; ?>
                     </div>
-                </div>
-            </div>
-        <?php
-        }
-        ?>
+
+                    <!-- Empty State (no tasks at all) -->
+                    <div class="tm-empty-state" id="empty-state-initial" <?php echo $countTotal > 0 ? 'hidden' : ''; ?>>
+                        <div class="tm-empty-icon"><i class="ph ph-clipboard-text"></i></div>
+                        <h3>Belum ada tugas tersimpan</h3>
+                        <p>Mulai rapikan jadwal Anda dengan membuat tugas pertama lengkap dengan tenggat waktunya.</p>
+                        <button type="button" class="tm-btn tm-btn-primary" data-open-create>
+                            <i class="ph ph-plus"></i>
+                            <span>Buat Tugas Pertama</span>
+                        </button>
+                    </div>
+
+                    <!-- Empty State (filter/search mismatch) -->
+                    <div class="tm-empty-state" id="empty-state-filtered" hidden>
+                        <div class="tm-empty-icon"><i class="ph ph-magnifying-glass"></i></div>
+                        <h3>Tugas tidak ditemukan</h3>
+                        <p>Coba ubah kata kunci pencarian atau pilih kategori filter lainnya.</p>
+                        <button type="button" class="tm-btn tm-btn-secondary" id="reset-filters-btn">
+                            <i class="ph ph-arrow-counter-clockwise"></i>
+                            <span>Reset Filter</span>
+                        </button>
+                    </div>
+                </section>
+            </main>
+        </div>
     </div>
 
-    <!-- MAIN PAGE ENDS -->
+    <!-- SLIDE-OVER DRAWER: DETAIL TUGAS -->
+    <dialog class="tm-dialog tm-drawer" id="detail-drawer" aria-labelledby="detail-drawer-title">
+        <div class="dialog-header">
+            <div>
+                <h2 class="dialog-title" id="detail-drawer-title">Detail Tugas</h2>
+                <p class="dialog-subtitle">Informasi lengkap & tenggat waktu</p>
+            </div>
+            <button type="button" class="dialog-close" data-dialog-close aria-label="Tutup panel">
+                <i class="ph ph-x"></i>
+            </button>
+        </div>
+        <div class="dialog-body">
+            <div class="detail-meta-row">
+                <span class="tm-badge" id="detail-badge"></span>
+                <span class="detail-date-pill">
+                    <i class="ph ph-calendar-blank"></i>
+                    <span id="detail-date"></span>
+                </span>
+            </div>
+            <div>
+                <div class="detail-section-label">Deskripsi Tugas</div>
+                <div class="detail-description-box" id="detail-description"></div>
+            </div>
+        </div>
+        <div class="dialog-footer">
+            <button type="button" class="tm-btn tm-btn-danger-soft" id="detail-delete-btn">
+                <i class="ph ph-trash"></i>
+                <span>Hapus</span>
+            </button>
+            <button type="button" class="tm-btn tm-btn-primary" id="detail-edit-btn">
+                <i class="ph ph-pencil-simple"></i>
+                <span>Edit Tugas</span>
+            </button>
+        </div>
+    </dialog>
 
-    
+    <!-- SLIDE-OVER DRAWER: TAMBAH / EDIT TUGAS -->
+    <dialog class="tm-dialog tm-drawer" id="task-form-drawer" aria-labelledby="form-drawer-title">
+        <div class="dialog-header">
+            <div>
+                <h2 class="dialog-title" id="form-drawer-title">Tugas Baru</h2>
+                <p class="dialog-subtitle" id="form-drawer-subtitle">Isi detail tugas dan tentukan tenggat waktunya.</p>
+            </div>
+            <button type="button" class="dialog-close" data-dialog-close aria-label="Tutup form">
+                <i class="ph ph-x"></i>
+            </button>
+        </div>
+        <form id="task-drawer-form" action="proses/add.php" method="POST" style="display:flex; flex-direction:column; flex:1; min-height:0;">
+            <input type="hidden" name="task_id" id="form-task-id" value="">
+            <input type="hidden" name="username" value="<?php echo htmlspecialchars($username, ENT_QUOTES, 'UTF-8'); ?>">
+            <input type="hidden" name="redirect" value="dashboard">
 
+            <div class="dialog-body">
+                <div class="tm-field">
+                    <label class="tm-label" for="form-task-name">Nama Tugas</label>
+                    <input type="text"
+                           id="form-task-name"
+                           name="task_name"
+                           class="tm-input"
+                           maxlength="100"
+                           placeholder="Contoh: Presentasi Prototype UI/UX"
+                           required>
+                </div>
 
+                <div class="tm-field">
+                    <label class="tm-label" for="form-task-date">Tanggal Tenggat</label>
+                    <input type="date"
+                           id="form-task-date"
+                           name="date"
+                           class="tm-input tabular-nums"
+                           required>
+                </div>
 
-    <script src="js/dropdown-dots.js"></script>
-    <script src="js/dashboard.js"></script>
-    <script src="js/dropdown-profile-dashboard.js"></script>
-    <script>
-        // Fungsi untuk menampilkan/menyembunyikan dropdown menu
-        function toggleDropdown(element) {
-            element.querySelector('.dropdown-content').classList.toggle('show');
-        }
+                <div class="tm-field">
+                    <label class="tm-label" for="form-task-desc">
+                        <span>Deskripsi Tugas</span>
+                        <span class="tm-field-hint tabular-nums" id="desc-char-count">0 / 200</span>
+                    </label>
+                    <textarea id="form-task-desc"
+                              name="description"
+                              class="tm-textarea"
+                              maxlength="200"
+                              rows="5"
+                              placeholder="Tulis catatan penting, deliverables, atau langkah pengerjaan..."
+                              required></textarea>
+                </div>
+            </div>
 
-        // Menanggapi klik di luar elemen dengan kelas 'card-menu' untuk menyembunyikan dropdown menu
-        window.onclick = function(event) {
-            // Mengambil semua elemen dengan kelas 'dropdown-content'
-            if (!event.target.matches('.card-menu')) {
-                var dropdowns = document.getElementsByClassName("dropdown-content");
+            <div class="dialog-footer">
+                <button type="button" class="tm-btn tm-btn-secondary" data-dialog-close>Batal</button>
+                <button type="submit" class="tm-btn tm-btn-primary" id="form-submit-btn">
+                    <i class="ph ph-check"></i>
+                    <span>Simpan Tugas</span>
+                </button>
+            </div>
+        </form>
+    </dialog>
 
-                // Menutup semua dropdown yang terbuka
-                for (var i = 0; i < dropdowns.length; i++) {
-                    var openDropdown = dropdowns[i];
-                    if (openDropdown.classList.contains('show')) {
-                        openDropdown.classList.remove('show');
-                    }
-                }
-            }
-        }
-    </script>
+    <!-- MODAL KONFIRMASI HAPUS -->
+    <dialog class="tm-dialog" id="confirm-delete-dialog" aria-labelledby="confirm-delete-title">
+        <div class="dialog-body" style="gap: 14px;">
+            <div class="confirm-icon-wrap">
+                <i class="ph ph-trash"></i>
+            </div>
+            <div>
+                <h2 class="dialog-title" id="confirm-delete-title">Hapus tugas ini?</h2>
+                <p class="dialog-subtitle" style="margin-top: 6px; font-size: 14px; line-height: 1.55;">
+                    Tugas <strong id="confirm-delete-name" style="color: var(--text-primary);"></strong> akan dihapus secara permanen dan tidak bisa dikembalikan.
+                </p>
+            </div>
+        </div>
+        <div class="dialog-footer">
+            <button type="button" class="tm-btn tm-btn-secondary" data-dialog-close>Batal</button>
+            <button type="button" class="tm-btn tm-btn-danger" id="confirm-delete-submit">
+                <i class="ph ph-trash"></i>
+                <span>Ya, Hapus</span>
+            </button>
+        </div>
+    </dialog>
 
-    <script>
-        // Function untuk memotong dan menambahkan titik-titik
-        function truncateText(text, maxLength) {
-            return text.length > maxLength ? text.substring(0, maxLength) + '...' : text;
-        }
-
-        // Memanggil function saat dokumen dimuat
-        document.addEventListener('DOMContentLoaded', function () {
-            // Mengambil semua elemen dengan kelas 'recent'
-            var descriptions = document.querySelectorAll('.recent');
-
-            // Iterasi melalui setiap elemen dan menerapkan fungsi truncateText
-            descriptions.forEach(function (description) {
-                // Menyimpan teks asli
-                var originalText = description.textContent;
-                // Memanggil fungsi truncateText untuk memotong teks (maksimum 38 karakter)
-                var truncatedText = truncateText(originalText, 38);
-                // Mengganti teks elemen dengan teks yang sudah dipotong
-                description.textContent = truncatedText;
-
-                // Optional: Tambahkan tooltip dengan teks lengkap
-                if (originalText !== truncatedText) {
-                    description.setAttribute('title', originalText);
-                }
-            });
-        });
-    </script>
-
+    <script src="js/app-ui.js?v=<?php echo @filemtime(__DIR__ . '/js/app-ui.js') ?: '2'; ?>"></script>
+    <script src="js/dashboard.js?v=<?php echo @filemtime(__DIR__ . '/js/dashboard.js') ?: '2'; ?>"></script>
 </body>
+
 </html>
