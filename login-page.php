@@ -210,7 +210,7 @@ if (isset($_SESSION['username'])) {
                     </div>
 
                     <div class="captcha">
-                        <img class="captcha-image" src="proses/captcha.php" alt="gambar"><br>
+                        <img class="captcha-image" alt="Kode CAPTCHA"><br>
                     </div>
 
                     <div class="input-captcha">

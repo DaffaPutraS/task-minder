@@ -40,7 +40,7 @@ $font_size = 10;
 $text_width = imagefontwidth($font_size) * strlen($code);
 
 // Hitung koordinat x agar captcha berada di tengah
-$x = (imagesx($wh) - $text_width) / 2;
+$x = intdiv(imagesx($wh) - $text_width, 2);
 
 // Koordinat y tetap sama
 $y = 17;
