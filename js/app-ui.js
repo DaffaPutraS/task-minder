@@ -232,12 +232,58 @@
       .replace(/'/g, '&#39;');
   }
 
+  /* ---------- Anti Double-Submit Loading Lock ---------- */
+  function initSubmitLock() {
+    document.querySelectorAll('form[data-submit-lock]').forEach((form) => {
+      form.addEventListener('submit', (e) => {
+        if (form.dataset.submitting === '1') {
+          e.preventDefault();
+          return;
+        }
+        if (typeof form.checkValidity === 'function' && !form.checkValidity()) {
+          return;
+        }
+
+        form.dataset.submitting = '1';
+        const submitter = e.submitter || form.querySelector('button[type="submit"], input[type="submit"]');
+        if (submitter) {
+          // Preserve button name/value before disabling so PHP isset($_POST['submit']) still works
+          if (submitter.name) {
+            const hidden = document.createElement('input');
+            hidden.type = 'hidden';
+            hidden.name = submitter.name;
+            hidden.value = submitter.value || '1';
+            form.appendChild(hidden);
+          }
+
+          submitter.disabled = true;
+          submitter.classList.add('is-loading');
+          submitter.setAttribute('aria-busy', 'true');
+          if (submitter.tagName === 'BUTTON') {
+            const loadingText = submitter.dataset.loadingText || 'Memproses...';
+            submitter.innerHTML = `<span class="tm-btn-spinner" aria-hidden="true"></span><span>${escapeHtml(loadingText)}</span>`;
+          }
+        }
+      });
+    });
+
+    // Reset lock if user navigates back via bfcache
+    window.addEventListener('pageshow', (e) => {
+      if (e.persisted) {
+        document.querySelectorAll('form[data-submit-lock]').forEach((form) => {
+          delete form.dataset.submitting;
+        });
+      }
+    });
+  }
+
   /* ---------- Boot ---------- */
   document.addEventListener('DOMContentLoaded', () => {
     initSidebar();
     initProfileMenu();
     initDialogs();
     initSearchShortcut();
+    initSubmitLock();
 
     // Auto-trigger server flash toast if present
     const flashEl = document.getElementById('tm-flash-data');

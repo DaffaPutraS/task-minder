@@ -1,14 +1,8 @@
 <?php
 require('proses/koneksi.php');
-session_start();
+require_once('proses/security.php');
 
-if (!isset($_SESSION['username'])) {
-    $_SESSION['msg'] = 'Anda harus login untuk mengakses halaman ini';
-    header('Location: login-page.php');
-    exit();
-}
-
-$username = $_SESSION['username'];
+$username = tm_require_user('login-page.php');
 $flash = $_SESSION['flash'] ?? null;
 unset($_SESSION['flash']);
 $defaultDate = isset($_GET['date']) ? $_GET['date'] : date('Y-m-d');
@@ -59,7 +53,8 @@ $defaultDate = isset($_GET['date']) ? $_GET['date'] : date('Y-m-d');
                     <p>Catat nama tugas, tanggal tenggat, dan rincian pengerjaannya.</p>
                 </div>
 
-                <form action="proses/add.php" method="post">
+                <form action="proses/add.php" method="post" data-submit-lock>
+                    <?php echo tm_csrf_field(); ?>
                     <input type="hidden" name="username" value="<?php echo htmlspecialchars($username, ENT_QUOTES, 'UTF-8'); ?>">
 
                     <div class="task-surface-body">

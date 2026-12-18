@@ -539,6 +539,25 @@ body.sidebar-collapsed .app-main {
   transform: scale(0.97);
 }
 
+.tm-btn:disabled,
+.tm-btn.is-loading {
+  opacity: 0.72;
+  cursor: wait;
+  pointer-events: none;
+  transform: none;
+}
+
+.tm-btn-spinner {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  display: inline-block;
+  flex-shrink: 0;
+  animation: tm-spin 650ms linear infinite;
+}
+
 .tm-btn-primary {
   background: var(--accent-600);
   color: var(--text-inverse);

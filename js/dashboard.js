@@ -278,8 +278,16 @@ document.addEventListener('DOMContentLoaded', () => {
       confirmDeleteBtn.innerHTML = '<i class="ph ph-spinner"></i><span>Menghapus...</span>';
 
       try {
-        const res = await fetch(`proses/hapus_task.php?task_id=${encodeURIComponent(taskId)}`, {
-          headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+        const body = new URLSearchParams({ task_id: taskId, csrf_token: csrfToken });
+        const res = await fetch('proses/hapus_task.php', {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-CSRF-Token': csrfToken,
+          },
+          body,
         });
         const data = await res.json();
 

@@ -1,8 +1,9 @@
 <?php
 require('proses/koneksi.php');
-session_start();
+require_once('proses/security.php');
+tm_start_session();
 
-if (isset($_SESSION['username'])) {
+if (tm_user_username() !== null) {
     header('Location: dashboard.php');
     exit();
 }
@@ -33,7 +34,9 @@ if (isset($_POST['submit'])) {
     $captchaSession = $_SESSION['code'] ?? '';
     $oldUsername = $username;
 
-    if ($userCaptcha === '' || $userCaptcha !== $captchaSession) {
+    if (!tm_verify_csrf()) {
+        $error = 'Sesi formulir tidak valid atau kedaluwarsa. Silakan coba lagi.';
+    } elseif ($userCaptcha === '' || $userCaptcha !== $captchaSession) {
         $error = 'Kode CAPTCHA tidak sesuai. Silakan muat ulang dan coba lagi.';
     } elseif ($username === '' || trim($password) === '') {
         $error = 'Username dan password wajib diisi.';
@@ -47,7 +50,7 @@ if (isset($_POST['submit'])) {
 
         if ($user) {
             if (password_verify($password, $user['password'])) {
-                $_SESSION['username'] = $user['username'];
+                tm_login_user($user['username']);
                 $_SESSION['flash'] = [
                     'type' => 'success',
                     'message' => 'Selamat datang kembali, ' . $user['username'] . '.',
@@ -164,7 +167,8 @@ if (isset($_POST['submit'])) {
                     </div>
                 <?php endif; ?>
 
-                <form action="login-page.php" method="POST" class="auth-form">
+                <form action="login-page.php" method="POST" class="auth-form" data-submit-lock>
+                    <?php echo tm_csrf_field(); ?>
                     <div class="tm-field">
                         <label class="tm-label" for="username">Username</label>
                         <div class="input-icon-wrap">
@@ -221,7 +225,7 @@ if (isset($_POST['submit'])) {
                         </div>
                     </div>
 
-                    <button type="submit" name="submit" class="tm-btn tm-btn-primary auth-submit-btn">
+                    <button type="submit" name="submit" value="1" class="tm-btn tm-btn-primary auth-submit-btn">
                         <span>Masuk</span>
                         <i class="ph ph-arrow-right"></i>
                     </button>
@@ -234,6 +238,7 @@ if (isset($_POST['submit'])) {
         </section>
     </main>
 
+    <script src="js/app-ui.js?v=<?php echo @filemtime(__DIR__ . '/js/app-ui.js') ?: '2'; ?>"></script>
     <script>
         async function loadCaptcha() {
             const img = document.getElementById('captcha-img');

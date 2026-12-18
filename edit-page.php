@@ -1,14 +1,8 @@
 <?php
 require('proses/koneksi.php');
-session_start();
+require_once('proses/security.php');
 
-if (!isset($_SESSION['username'])) {
-    $_SESSION['msg'] = 'Anda harus login untuk mengakses halaman ini';
-    header('Location: login-page.php');
-    exit();
-}
-
-$username = $_SESSION['username'];
+$username = tm_require_user('login-page.php');
 $id = isset($_GET['task_id']) ? (int) $_GET['task_id'] : 0;
 
 $stmt = $koneksi->prepare('SELECT task_id, username, task_name, date, description FROM task WHERE task_id = ? AND username = ?');
@@ -72,7 +66,8 @@ unset($_SESSION['flash']);
                     <p>Perbarui judul, tanggal tenggat, atau catatan untuk tugas ini.</p>
                 </div>
 
-                <form action="proses/edit.php" method="post">
+                <form action="proses/edit.php" method="post" data-submit-lock>
+                    <?php echo tm_csrf_field(); ?>
                     <input type="hidden" name="task_id" value="<?php echo (int) $task['task_id']; ?>">
                     <input type="hidden" name="username" value="<?php echo htmlspecialchars($task['username'], ENT_QUOTES, 'UTF-8'); ?>">
 

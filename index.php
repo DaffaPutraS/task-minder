@@ -1,6 +1,6 @@
 <?php
-session_start();
-$isLoggedIn = isset($_SESSION['username']);
+require_once('proses/security.php');
+$isLoggedIn = tm_user_username() !== null;
 ?>
 <!DOCTYPE html>
 <html lang="id">

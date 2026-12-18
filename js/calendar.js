@@ -148,11 +148,19 @@ document.addEventListener('DOMContentLoaded', () => {
     deleteConfirmBtn.innerHTML = '<i class="ph ph-spinner"></i><span>Menghapus...</span>';
 
     try {
-      const res = await fetch(`proses/hapus_task.php?task_id=${encodeURIComponent(taskId)}`, {
-        headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+      const body = new URLSearchParams({ task_id: taskId, csrf_token: csrfToken });
+      const res = await fetch('proses/hapus_task.php', {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+          'X-CSRF-Token': csrfToken,
+        },
+        body,
       });
       const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error('Delete failed');
+      if (!res.ok || !data.ok) throw new Error(data.message || 'Delete failed');
 
       activeEvent.remove();
       deleteDialog.close();

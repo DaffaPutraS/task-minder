@@ -1,15 +1,9 @@
 <?php
-session_start();
-
-if (!isset($_SESSION['username'])) {
-    $_SESSION['msg'] = 'Anda harus login untuk mengakses halaman ini';
-    header('Location: login-page.php');
-    exit();
-}
+require_once('proses/security.php');
+$username = tm_require_user('login-page.php');
 
 require('proses/koneksi.php');
 
-$username = $_SESSION['username'];
 $flash = $_SESSION['flash'] ?? null;
 unset($_SESSION['flash']);
 
@@ -92,6 +86,7 @@ $userInitial = strtoupper(substr($username, 0, 1));
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="<?php echo htmlspecialchars(tm_csrf_token(), ENT_QUOTES, 'UTF-8'); ?>">
     <title>Dashboard | TaskMinder</title>
     <link rel="icon" href="img/logo.png" type="image/png">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/regular/style.css">
@@ -424,7 +419,8 @@ $userInitial = strtoupper(substr($username, 0, 1));
                 <i class="ph ph-x"></i>
             </button>
         </div>
-        <form id="task-drawer-form" action="proses/add.php" method="POST" style="display:flex; flex-direction:column; flex:1; min-height:0;">
+        <form id="task-drawer-form" action="proses/add.php" method="POST" data-submit-lock style="display:flex; flex-direction:column; flex:1; min-height:0;">
+            <?php echo tm_csrf_field(); ?>
             <input type="hidden" name="task_id" id="form-task-id" value="">
             <input type="hidden" name="username" value="<?php echo htmlspecialchars($username, ENT_QUOTES, 'UTF-8'); ?>">
             <input type="hidden" name="redirect" value="dashboard">

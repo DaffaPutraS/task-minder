@@ -1,19 +1,25 @@
 <?php
 require('koneksi.php');
-session_start();
+require_once(__DIR__ . '/security.php');
 
-if (!isset($_SESSION['username'])) {
-    header('Location: ../login-page.php');
-    exit();
-}
+$username = tm_require_user('../login-page.php');
 
-$username = $_SESSION['username'];
-$taskname = isset($_POST['task_name']) ? trim($_POST['task_name']) : '';
-$date = isset($_POST['date']) ? trim($_POST['date']) : '';
-$description = isset($_POST['description']) ? trim($_POST['description']) : '';
 $redirectTarget = (isset($_POST['redirect']) && $_POST['redirect'] === 'calendar')
     ? '../calendar-page.php'
     : '../dashboard.php';
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !tm_verify_csrf()) {
+    $_SESSION['flash'] = [
+        'type' => 'error',
+        'message' => 'Permintaan tidak valid atau sesi formulir kedaluwarsa.',
+    ];
+    header('Location: ' . $redirectTarget);
+    exit();
+}
+
+$taskname = isset($_POST['task_name']) ? trim($_POST['task_name']) : '';
+$date = isset($_POST['date']) ? trim($_POST['date']) : '';
+$description = isset($_POST['description']) ? trim($_POST['description']) : '';
 
 if ($taskname === '' || $date === '' || $description === '') {
     $_SESSION['flash'] = [

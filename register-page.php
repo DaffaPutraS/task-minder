@@ -1,8 +1,9 @@
 <?php
 require('proses/koneksi.php');
-session_start();
+require_once('proses/security.php');
+tm_start_session();
 
-if (isset($_SESSION['username'])) {
+if (tm_user_username() !== null) {
     header('Location: dashboard.php');
     exit();
 }
@@ -23,7 +24,9 @@ if (isset($_POST['submit'])) {
     $oldEmail = $email;
     $oldUsername = $username;
 
-    if ($name === '' || $email === '' || $username === '' || trim($password) === '' || trim($repass) === '') {
+    if (!tm_verify_csrf()) {
+        $error = 'Sesi formulir tidak valid atau kedaluwarsa. Silakan muat ulang halaman.';
+    } elseif ($name === '' || $email === '' || $username === '' || trim($password) === '' || trim($repass) === '') {
         $error = 'Semua kolom wajib diisi.';
     } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         $error = 'Format alamat email tidak valid.';
@@ -124,7 +127,8 @@ if (isset($_POST['submit'])) {
                     </div>
                 <?php endif; ?>
 
-                <form action="register-page.php" method="POST" class="auth-form" id="register-form">
+                <form action="register-page.php" method="POST" class="auth-form" id="register-form" data-submit-lock>
+                    <?php echo tm_csrf_field(); ?>
                     <div class="tm-field">
                         <label class="tm-label" for="name">Nama Lengkap</label>
                         <div class="input-icon-wrap">
@@ -213,7 +217,7 @@ if (isset($_POST['submit'])) {
                         </div>
                     </div>
 
-                    <button type="submit" name="submit" class="tm-btn tm-btn-primary auth-submit-btn">
+                    <button type="submit" name="submit" value="1" class="tm-btn tm-btn-primary auth-submit-btn">
                         <span>Daftar Akun</span>
                         <i class="ph ph-arrow-right"></i>
                     </button>
@@ -226,6 +230,7 @@ if (isset($_POST['submit'])) {
         </section>
     </main>
 
+    <script src="js/app-ui.js?v=<?php echo @filemtime(__DIR__ . '/js/app-ui.js') ?: '2'; ?>"></script>
     <script>
         document.addEventListener('DOMContentLoaded', () => {
             document.querySelectorAll('[data-toggle-password]').forEach((btn) => {

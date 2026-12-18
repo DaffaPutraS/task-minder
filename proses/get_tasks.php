@@ -1,8 +1,9 @@
 <?php
-session_start();
+require_once(__DIR__ . '/security.php');
 header('Content-Type: application/json; charset=utf-8');
 
-if (!isset($_SESSION['username'])) {
+$username = tm_user_username();
+if ($username === null) {
     http_response_code(401);
     echo json_encode(['error' => 'Unauthorized']);
     exit();
@@ -10,7 +11,6 @@ if (!isset($_SESSION['username'])) {
 
 require('koneksi.php');
 
-$username = $_SESSION['username'];
 $stmt = $koneksi->prepare('SELECT task_id, task_name, date, description FROM task WHERE username = ? ORDER BY date ASC, task_id DESC');
 $stmt->bind_param('s', $username);
 $stmt->execute();

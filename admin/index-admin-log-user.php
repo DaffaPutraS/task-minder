@@ -1,14 +1,8 @@
 <?php
 require('../proses/koneksi.php');
-session_start();
+require_once('../proses/security.php');
 
-if (!isset($_SESSION['username'])) {
-    $_SESSION['msg'] = 'Anda harus login untuk mengakses panel admin';
-    header('Location: login-page-admin.php');
-    exit();
-}
-
-$adminUser = $_SESSION['username'];
+$adminUser = tm_require_admin('login-page-admin.php');
 $adminInitial = strtoupper(substr($adminUser, 0, 1));
 $totalUsersAll = (int) ($koneksi->query('SELECT COUNT(id_user) AS total FROM users')->fetch_assoc()['total'] ?? 0);
 ?>

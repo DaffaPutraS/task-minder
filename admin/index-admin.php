@@ -1,17 +1,11 @@
 <?php
 require('../proses/koneksi.php');
-session_start();
+require_once('../proses/security.php');
 
-if (!isset($_SESSION['username'])) {
-    $_SESSION['msg'] = 'Anda harus login untuk mengakses panel admin';
-    header('Location: login-page-admin.php');
-    exit();
-}
-
-$adminUser = $_SESSION['username'];
+$adminUser = tm_require_admin('login-page-admin.php');
 $adminInitial = strtoupper(substr($adminUser, 0, 1));
-$flash = $_SESSION['flash'] ?? null;
-unset($_SESSION['flash']);
+$flash = $_SESSION['admin_flash'] ?? null;
+unset($_SESSION['admin_flash']);
 
 // Metrics
 $totalUsersAll = (int) ($koneksi->query('SELECT COUNT(id_user) AS total FROM users')->fetch_assoc()['total'] ?? 0);
@@ -296,10 +290,14 @@ $queryParam = $searchTerm !== '' ? '&q=' . urlencode($searchTerm) : '';
         </div>
         <div class="dialog-footer">
             <button type="button" class="tm-btn tm-btn-secondary" data-dialog-close>Batal</button>
-            <a href="#" class="tm-btn tm-btn-danger" id="delete-user-confirm-link">
-                <i class="ph ph-trash"></i>
-                <span>Ya, Hapus</span>
-            </a>
+            <form action="proses-delete.php" method="POST" id="delete-user-form" data-submit-lock style="margin:0;">
+                <?php echo tm_csrf_field(); ?>
+                <input type="hidden" name="id_user" id="delete-user-id-input" value="">
+                <button type="submit" class="tm-btn tm-btn-danger">
+                    <i class="ph ph-trash"></i>
+                    <span>Ya, Hapus</span>
+                </button>
+            </form>
         </div>
     </dialog>
 
@@ -308,12 +306,12 @@ $queryParam = $searchTerm !== '' ? '&q=' . urlencode($searchTerm) : '';
         document.addEventListener('DOMContentLoaded', () => {
             const dlg = document.getElementById('delete-user-dialog');
             const label = document.getElementById('delete-user-label');
-            const confirmLink = document.getElementById('delete-user-confirm-link');
+            const idInput = document.getElementById('delete-user-id-input');
 
             document.querySelectorAll('[data-delete-user-id]').forEach((btn) => {
                 btn.addEventListener('click', () => {
                     label.textContent = btn.dataset.deleteUserName || 'ini';
-                    confirmLink.href = 'proses-delete.php?id_user=' + encodeURIComponent(btn.dataset.deleteUserId);
+                    idInput.value = btn.dataset.deleteUserId || '';
                     dlg.showModal();
                 });
             });

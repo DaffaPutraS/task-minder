@@ -1,6 +1,5 @@
 <?php
-    session_start(); //inisialisasi session 
-    if(session_destroy()) {//menghapus session 
-        header("Location: ../admin/login-page-admin.php"); //jika berhasil maka akan diredirect ke file login-page.php
-    }
-?>
+require_once(__DIR__ . '/security.php');
+tm_logout_admin();
+header('Location: ../admin/login-page-admin.php');
+exit();
