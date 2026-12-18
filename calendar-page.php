@@ -84,6 +84,10 @@ $userInitial = strtoupper(substr($username, 0, 1));
                     <i class="ph ph-plus-circle"></i>
                     <span class="nav-item-label">Tambah Tugas</span>
                 </a>
+                <a href="profile-page.php" class="nav-item" data-tooltip="Profil & Keamanan">
+                    <i class="ph ph-user-circle"></i>
+                    <span class="nav-item-label">Profil &amp; Keamanan</span>
+                </a>
                 <a href="index.php" class="nav-item" data-tooltip="Beranda">
                     <i class="ph ph-house"></i>
                     <span class="nav-item-label">Beranda</span>
@@ -135,6 +139,10 @@ $userInitial = strtoupper(substr($username, 0, 1));
                                 <div class="profile-dropdown-role">Akun Aktif</div>
                                 <div class="profile-dropdown-user"><?php echo htmlspecialchars($username, ENT_QUOTES, 'UTF-8'); ?></div>
                             </div>
+                            <a href="profile-page.php" class="dropdown-item" role="menuitem">
+                                <i class="ph ph-user-circle"></i>
+                                <span>Profil &amp; Keamanan</span>
+                            </a>
                             <a href="dashboard.php" class="dropdown-item" role="menuitem">
                                 <i class="ph ph-squares-four"></i>
                                 <span>Kembali ke Dashboard</span>

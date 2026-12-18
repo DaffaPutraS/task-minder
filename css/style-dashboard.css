@@ -848,3 +848,61 @@
     display: none;
   }
 }
+
+/* ---------- Clean Print / Save PDF Layout ---------- */
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #0F172A !important;
+  }
+
+  .app-sidebar,
+  .app-topbar,
+  .sidebar-backdrop,
+  .reminder-banner,
+  .tasks-toolbar,
+  .dashboard-intro-actions,
+  .task-card-actions,
+  .tm-toast-stack,
+  .skip-link,
+  dialog {
+    display: none !important;
+  }
+
+  .app-main {
+    margin-left: 0 !important;
+  }
+
+  .app-content {
+    max-width: 100% !important;
+    padding: 0 !important;
+  }
+
+  .stats-grid {
+    grid-template-columns: repeat(4, 1fr) !important;
+    gap: 10px !important;
+    margin-bottom: 16px !important;
+  }
+
+  .stat-card,
+  .task-card {
+    box-shadow: none !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    animation: none !important;
+  }
+
+  .tasks-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 10px !important;
+  }
+
+  .task-card-desc {
+    -webkit-line-clamp: unset !important;
+    overflow: visible !important;
+  }
+}

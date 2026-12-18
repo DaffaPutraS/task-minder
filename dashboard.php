@@ -175,6 +175,10 @@ $userInitial = strtoupper(substr($username, 0, 1));
                     <i class="ph ph-plus-circle"></i>
                     <span class="nav-item-label">Tambah Tugas</span>
                 </a>
+                <a href="profile-page.php" class="nav-item" data-tooltip="Profil & Keamanan">
+                    <i class="ph ph-user-circle"></i>
+                    <span class="nav-item-label">Profil &amp; Keamanan</span>
+                </a>
                 <a href="index.php" class="nav-item" data-tooltip="Beranda">
                     <i class="ph ph-house"></i>
                     <span class="nav-item-label">Beranda</span>
@@ -226,6 +230,10 @@ $userInitial = strtoupper(substr($username, 0, 1));
                                 <div class="profile-dropdown-role">Akun Aktif</div>
                                 <div class="profile-dropdown-user"><?php echo htmlspecialchars($username, ENT_QUOTES, 'UTF-8'); ?></div>
                             </div>
+                            <a href="profile-page.php" class="dropdown-item" role="menuitem">
+                                <i class="ph ph-user-circle"></i>
+                                <span>Profil &amp; Keamanan</span>
+                            </a>
                             <a href="calendar-page.php" class="dropdown-item" role="menuitem">
                                 <i class="ph ph-calendar-blank"></i>
                                 <span>Lihat Kalender</span>
@@ -247,9 +255,17 @@ $userInitial = strtoupper(substr($username, 0, 1));
                         <p class="dashboard-subcopy">Centang tugas yang sudah beres atau tekan <strong>N</strong> untuk mencatat tugas baru.</p>
                     </div>
                     <div class="dashboard-intro-actions">
-                        <a href="calendar-page.php" class="tm-btn tm-btn-secondary">
+                        <a href="proses/export_tasks.php" class="tm-btn tm-btn-secondary tm-btn-sm" title="Unduh seluruh tugas dalam format CSV">
+                            <i class="ph ph-download-simple"></i>
+                            <span>Export CSV</span>
+                        </a>
+                        <button type="button" class="tm-btn tm-btn-secondary tm-btn-sm" onclick="window.print()" title="Cetak atau simpan daftar tugas ke PDF">
+                            <i class="ph ph-printer"></i>
+                            <span>Cetak</span>
+                        </button>
+                        <a href="calendar-page.php" class="tm-btn tm-btn-secondary tm-btn-sm">
                             <i class="ph ph-calendar-dots"></i>
-                            <span>Buka Kalender</span>
+                            <span>Kalender</span>
                         </a>
                     </div>
                 </section>
