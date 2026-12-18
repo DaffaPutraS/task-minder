@@ -18,6 +18,7 @@ $defaultDate = isset($_GET['date']) ? $_GET['date'] : date('Y-m-d');
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/regular/style.css">
     <link rel="stylesheet" href="css/tokens.css?v=<?php echo @filemtime(__DIR__ . '/css/tokens.css') ?: '2'; ?>">
     <link rel="stylesheet" href="css/app-shell.css?v=<?php echo @filemtime(__DIR__ . '/css/app-shell.css') ?: '2'; ?>">
+    <link rel="stylesheet" href="css/style-dashboard.css?v=<?php echo @filemtime(__DIR__ . '/css/style-dashboard.css') ?: '2'; ?>">
     <link rel="stylesheet" href="css/style-task-pages.css?v=<?php echo @filemtime(__DIR__ . '/css/style-task-pages.css') ?: '2'; ?>">
 </head>
 
@@ -77,6 +78,24 @@ $defaultDate = isset($_GET['date']) ? $_GET['date'] : date('Y-m-d');
                                    class="tm-input tabular-nums"
                                    value="<?php echo htmlspecialchars($defaultDate, ENT_QUOTES, 'UTF-8'); ?>"
                                    required>
+                        </div>
+
+                        <div class="tm-field">
+                            <span class="tm-label">Prioritas</span>
+                            <div class="priority-picker" role="radiogroup" aria-label="Pilih prioritas tugas">
+                                <label class="priority-option">
+                                    <input type="radio" name="priority" value="low">
+                                    <span>Rendah</span>
+                                </label>
+                                <label class="priority-option">
+                                    <input type="radio" name="priority" value="medium" checked>
+                                    <span>Sedang</span>
+                                </label>
+                                <label class="priority-option">
+                                    <input type="radio" name="priority" value="high">
+                                    <span>Tinggi</span>
+                                </label>
+                            </div>
                         </div>
 
                         <div class="tm-field">

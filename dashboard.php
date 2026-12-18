@@ -7,8 +7,8 @@ require('proses/koneksi.php');
 $flash = $_SESSION['flash'] ?? null;
 unset($_SESSION['flash']);
 
-// Ambil semua tugas milik user dengan prepared statement, diurutkan dari deadline terdekat
-$stmt = $koneksi->prepare('SELECT task_id, task_name, date, description FROM task WHERE username = ? ORDER BY date ASC, task_id DESC');
+// Ambil semua tugas user (aktif lebih dulu, baru selesai)
+$stmt = $koneksi->prepare("SELECT task_id, task_name, date, description, status, priority FROM task WHERE username = ? ORDER BY CASE WHEN status = 'done' THEN 1 ELSE 0 END ASC, date ASC, task_id DESC");
 $stmt->bind_param('s', $username);
 $stmt->execute();
 $result = $stmt->get_result();
@@ -17,19 +17,31 @@ date_default_timezone_set('Asia/Jakarta');
 $today = new DateTime('today');
 $tasks = [];
 $countTotal = 0;
+$countActive = 0;
 $countSoon = 0;
 $countOverdue = 0;
 $countUpcoming = 0;
+$countDone = 0;
+$countDueToday = 0;
 
 $monthsId = [
     1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 'Jun',
     7 => 'Jul', 8 => 'Agu', 9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des'
 ];
 
+$priorityLabels = [
+    'high' => 'Tinggi',
+    'medium' => 'Sedang',
+    'low' => 'Rendah',
+];
+
 while ($row = $result->fetch_assoc()) {
     $countTotal++;
     $dateStr = $row['date'];
-    $status = 'upcoming';
+    $isDone = ($row['status'] === 'done');
+    $priority = in_array($row['priority'], ['low', 'medium', 'high'], true) ? $row['priority'] : 'medium';
+
+    $visualStatus = 'upcoming';
     $badgeLabel = 'Terjadwal';
     $formattedDate = $dateStr;
     $daysDiff = 999;
@@ -40,41 +52,57 @@ while ($row = $result->fetch_assoc()) {
             $daysDiff = (int) $today->diff($target)->format('%r%a');
             $formattedDate = (int) $target->format('j') . ' ' . $monthsId[(int) $target->format('n')] . ' ' . $target->format('Y');
 
-            if ($daysDiff < 0) {
-                $status = 'overdue';
+            if ($isDone) {
+                $visualStatus = 'done';
+                $badgeLabel = 'Selesai';
+            } elseif ($daysDiff < 0) {
+                $visualStatus = 'overdue';
                 $badgeLabel = 'Terlewat ' . abs($daysDiff) . ' hari';
-                $countOverdue++;
             } elseif ($daysDiff === 0) {
-                $status = 'soon';
+                $visualStatus = 'soon';
                 $badgeLabel = 'Hari ini';
-                $countSoon++;
+                $countDueToday++;
             } elseif ($daysDiff === 1) {
-                $status = 'soon';
+                $visualStatus = 'soon';
                 $badgeLabel = 'Besok';
-                $countSoon++;
             } elseif ($daysDiff <= 3) {
-                $status = 'soon';
+                $visualStatus = 'soon';
                 $badgeLabel = $daysDiff . ' hari lagi';
-                $countSoon++;
             } else {
-                $status = 'upcoming';
+                $visualStatus = 'upcoming';
                 $badgeLabel = $daysDiff . ' hari lagi';
-                $countUpcoming++;
             }
         } catch (Exception $e) {
-            $countUpcoming++;
+            $visualStatus = $isDone ? 'done' : 'upcoming';
+            $badgeLabel = $isDone ? 'Selesai' : 'Terjadwal';
         }
-    } else {
-        $countUpcoming++;
+    } elseif ($isDone) {
+        $visualStatus = 'done';
+        $badgeLabel = 'Selesai';
     }
 
-    $row['status'] = $status;
+    if ($isDone) {
+        $countDone++;
+    } else {
+        $countActive++;
+        if ($visualStatus === 'overdue') $countOverdue++;
+        elseif ($visualStatus === 'soon') $countSoon++;
+        else $countUpcoming++;
+    }
+
+    $row['is_done'] = $isDone;
+    $row['priority'] = $priority;
+    $row['priority_label'] = $priorityLabels[$priority];
+    $row['visual_status'] = $visualStatus;
     $row['badge_label'] = $badgeLabel;
     $row['formatted_date'] = $formattedDate;
     $row['days_diff'] = $daysDiff;
     $tasks[] = $row;
 }
 $stmt->close();
+
+$progressPct = $countTotal > 0 ? (int) round(($countDone / $countTotal) * 100) : 0;
+$showReminder = ($countOverdue > 0 || $countDueToday > 0);
 
 $daysId = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 $todayDisplay = $daysId[(int) $today->format('w')] . ', ' . (int) $today->format('j') . ' ' . $monthsId[(int) $today->format('n')] . ' ' . $today->format('Y');
@@ -134,7 +162,7 @@ $userInitial = strtoupper(substr($username, 0, 1));
                 <a href="dashboard.php" class="nav-item is-active" data-tooltip="Dashboard" aria-current="page">
                     <i class="ph ph-squares-four"></i>
                     <span class="nav-item-label">Dashboard</span>
-                    <span class="nav-item-badge" id="nav-total-badge"><?php echo $countTotal; ?></span>
+                    <span class="nav-item-badge" id="nav-total-badge"><?php echo $countActive; ?></span>
                 </a>
                 <a href="calendar-page.php" class="nav-item" data-tooltip="Kalender">
                     <i class="ph ph-calendar-blank"></i>
@@ -143,7 +171,7 @@ $userInitial = strtoupper(substr($username, 0, 1));
 
                 <div class="sidebar-divider"></div>
                 <span class="sidebar-section-label">Aksi Cepat</span>
-                <a href="add-page.php" class="nav-item" data-tooltip="Tambah Tugas" data-open-create>
+                <a href="add-page.php" class="nav-item" data-tooltip="Tambah Tugas (N)" data-open-create>
                     <i class="ph ph-plus-circle"></i>
                     <span class="nav-item-label">Tambah Tugas</span>
                 </a>
@@ -179,9 +207,10 @@ $userInitial = strtoupper(substr($username, 0, 1));
                 </div>
 
                 <div class="topbar-right">
-                    <button type="button" class="tm-btn tm-btn-primary tm-btn-sm" data-open-create>
+                    <button type="button" class="tm-btn tm-btn-primary tm-btn-sm" data-open-create title="Buat tugas baru (Pintasan: N)">
                         <i class="ph ph-plus"></i>
                         <span>Tugas Baru</span>
+                        <kbd class="btn-kbd" aria-hidden="true">N</kbd>
                     </button>
 
                     <div class="profile-menu" id="profile-menu">
@@ -215,7 +244,7 @@ $userInitial = strtoupper(substr($username, 0, 1));
                 <section class="dashboard-intro">
                     <div>
                         <h2 class="dashboard-greeting">Halo, <span><?php echo htmlspecialchars($username, ENT_QUOTES, 'UTF-8'); ?></span></h2>
-                        <p class="dashboard-subcopy">Pantau tenggat waktu dan selesaikan prioritas tugas Anda hari ini.</p>
+                        <p class="dashboard-subcopy">Centang tugas yang sudah beres atau tekan <strong>N</strong> untuk mencatat tugas baru.</p>
                     </div>
                     <div class="dashboard-intro-actions">
                         <a href="calendar-page.php" class="tm-btn tm-btn-secondary">
@@ -225,12 +254,41 @@ $userInitial = strtoupper(substr($username, 0, 1));
                     </div>
                 </section>
 
-                <!-- Summary Bento Cards -->
+                <!-- Deadline Reminder Banner -->
+                <section class="reminder-banner <?php echo $countOverdue > 0 ? 'is-urgent' : ''; ?>"
+                         id="reminder-banner"
+                         <?php echo $showReminder ? '' : 'hidden'; ?>
+                         aria-label="Pengingat tenggat">
+                    <div class="reminder-left">
+                        <div class="reminder-icon">
+                            <i class="ph ph-bell-ringing"></i>
+                        </div>
+                        <p class="reminder-text" id="reminder-message">
+                            <?php if ($countOverdue > 0 && $countDueToday > 0): ?>
+                                Anda memiliki <strong><?php echo $countOverdue; ?> tugas terlewat</strong> dan <strong><?php echo $countDueToday; ?> jatuh tempo hari ini</strong>.
+                            <?php elseif ($countOverdue > 0): ?>
+                                Ada <strong><?php echo $countOverdue; ?> tugas yang sudah melewati tenggat</strong> dan belum diselesaikan.
+                            <?php else: ?>
+                                Anda memiliki <strong><?php echo $countDueToday; ?> tugas jatuh tempo hari ini</strong>. Yuk selesaikan sebelum batas waktu.
+                            <?php endif; ?>
+                        </p>
+                    </div>
+                    <div class="reminder-actions">
+                        <button type="button" class="tm-btn tm-btn-secondary tm-btn-sm" id="reminder-focus-btn">
+                            Lihat Mendesak
+                        </button>
+                        <button type="button" class="tm-btn tm-btn-ghost tm-btn-icon" id="reminder-dismiss-btn" aria-label="Tutup pengingat">
+                            <i class="ph ph-x"></i>
+                        </button>
+                    </div>
+                </section>
+
+                <!-- Summary Bento Cards + Completion Progress -->
                 <section class="stats-grid" aria-label="Ringkasan tugas">
                     <article class="stat-card">
                         <div>
-                            <div class="stat-label">Total Tugas Aktif</div>
-                            <div class="stat-value" id="stat-total"><?php echo $countTotal; ?></div>
+                            <div class="stat-label">Tugas Aktif</div>
+                            <div class="stat-value" id="stat-active"><?php echo $countActive; ?></div>
                         </div>
                         <div class="stat-icon is-accent"><i class="ph ph-stack"></i></div>
                     </article>
@@ -250,6 +308,17 @@ $userInitial = strtoupper(substr($username, 0, 1));
                         </div>
                         <div class="stat-icon is-danger"><i class="ph ph-warning-circle"></i></div>
                     </article>
+
+                    <article class="stat-card stat-card-progress">
+                        <div class="progress-head">
+                            <span class="stat-label">Progres Selesai</span>
+                            <span class="progress-percent" id="progress-percent"><?php echo $progressPct; ?>%</span>
+                        </div>
+                        <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<?php echo $progressPct; ?>" id="progress-bar-role">
+                            <div class="progress-fill" id="progress-fill" style="width: <?php echo $progressPct; ?>%;"></div>
+                        </div>
+                        <div class="progress-meta" id="progress-meta"><?php echo $countDone; ?> dari <?php echo $countTotal; ?> tugas selesai</div>
+                    </article>
                 </section>
 
                 <!-- Filter & Search Toolbar -->
@@ -259,7 +328,7 @@ $userInitial = strtoupper(substr($username, 0, 1));
                         <input type="search"
                                id="task-search"
                                data-quick-search
-                               placeholder="Cari judul atau deskripsi tugas..."
+                               placeholder="Cari judul atau deskripsi..."
                                aria-label="Cari tugas">
                         <span class="search-kbd" aria-hidden="true">Ctrl K</span>
                     </div>
@@ -278,10 +347,21 @@ $userInitial = strtoupper(substr($username, 0, 1));
                             <button type="button" class="filter-pill" data-filter="upcoming" role="tab" aria-selected="false">
                                 Terjadwal <span class="filter-count" data-count="upcoming"><?php echo $countUpcoming; ?></span>
                             </button>
+                            <button type="button" class="filter-pill" data-filter="done" role="tab" aria-selected="false">
+                                Selesai <span class="filter-count" data-count="done"><?php echo $countDone; ?></span>
+                            </button>
                         </div>
+
+                        <select id="priority-filter" class="sort-select" aria-label="Filter prioritas">
+                            <option value="all">Semua Prioritas</option>
+                            <option value="high">Prioritas Tinggi</option>
+                            <option value="medium">Prioritas Sedang</option>
+                            <option value="low">Prioritas Rendah</option>
+                        </select>
 
                         <select id="task-sort" class="sort-select" aria-label="Urutkan tugas">
                             <option value="date-asc">Tenggat Terdekat</option>
+                            <option value="priority-desc">Prioritas Tertinggi</option>
                             <option value="date-desc">Tenggat Terjauh</option>
                             <option value="title-asc">Judul A–Z</option>
                         </select>
@@ -308,19 +388,38 @@ $userInitial = strtoupper(substr($username, 0, 1));
                                      data-date="<?php echo htmlspecialchars($task['date'], ENT_QUOTES, 'UTF-8'); ?>"
                                      data-formatted-date="<?php echo htmlspecialchars($task['formatted_date'], ENT_QUOTES, 'UTF-8'); ?>"
                                      data-description="<?php echo htmlspecialchars($task['description'], ENT_QUOTES, 'UTF-8'); ?>"
-                                     data-status="<?php echo $task['status']; ?>"
+                                     data-status="<?php echo $task['visual_status']; ?>"
+                                     data-done="<?php echo $task['is_done'] ? '1' : '0'; ?>"
+                                     data-priority="<?php echo $task['priority']; ?>"
                                      data-badge="<?php echo htmlspecialchars($task['badge_label'], ENT_QUOTES, 'UTF-8'); ?>"
                                      tabindex="0"
                                      role="button"
                                      aria-label="Lihat detail tugas <?php echo htmlspecialchars($task['task_name'], ENT_QUOTES, 'UTF-8'); ?>">
                                 <div class="task-card-body">
                                     <div class="task-card-top">
-                                        <span class="tm-badge tm-badge-<?php echo $task['status']; ?>">
-                                            <span class="tm-badge-dot"></span>
-                                            <?php echo htmlspecialchars($task['badge_label'], ENT_QUOTES, 'UTF-8'); ?>
-                                        </span>
+                                        <div class="task-badges-row">
+                                            <span class="tm-badge tm-badge-<?php echo $task['visual_status']; ?>" data-card-badge>
+                                                <span class="tm-badge-dot"></span>
+                                                <?php echo htmlspecialchars($task['badge_label'], ENT_QUOTES, 'UTF-8'); ?>
+                                            </span>
+                                            <span class="priority-chip is-<?php echo $task['priority']; ?>" data-card-priority>
+                                                <?php echo htmlspecialchars($task['priority_label'], ENT_QUOTES, 'UTF-8'); ?>
+                                            </span>
+                                        </div>
                                     </div>
-                                    <h3 class="task-card-title"><?php echo htmlspecialchars($task['task_name'], ENT_QUOTES, 'UTF-8'); ?></h3>
+
+                                    <div class="task-title-row">
+                                        <button type="button"
+                                                class="task-check-btn"
+                                                data-action="toggle"
+                                                aria-pressed="<?php echo $task['is_done'] ? 'true' : 'false'; ?>"
+                                                aria-label="<?php echo $task['is_done'] ? 'Tandai belum selesai' : 'Tandai tugas selesai'; ?>"
+                                                title="<?php echo $task['is_done'] ? 'Buka kembali tugas' : 'Tandai selesai'; ?>">
+                                            <i class="ph ph-check"></i>
+                                        </button>
+                                        <h3 class="task-card-title"><?php echo htmlspecialchars($task['task_name'], ENT_QUOTES, 'UTF-8'); ?></h3>
+                                    </div>
+
                                     <p class="task-card-desc"><?php echo htmlspecialchars($task['description'], ENT_QUOTES, 'UTF-8'); ?></p>
                                 </div>
 
@@ -350,7 +449,7 @@ $userInitial = strtoupper(substr($username, 0, 1));
                     <div class="tm-empty-state" id="empty-state-initial" <?php echo $countTotal > 0 ? 'hidden' : ''; ?>>
                         <div class="tm-empty-icon"><i class="ph ph-clipboard-text"></i></div>
                         <h3>Belum ada tugas tersimpan</h3>
-                        <p>Mulai rapikan jadwal Anda dengan membuat tugas pertama lengkap dengan tenggat waktunya.</p>
+                        <p>Mulai rapikan jadwal Anda dengan membuat tugas pertama lengkap dengan tenggat dan prioritasnya.</p>
                         <button type="button" class="tm-btn tm-btn-primary" data-open-create>
                             <i class="ph ph-plus"></i>
                             <span>Buat Tugas Pertama</span>
@@ -377,7 +476,7 @@ $userInitial = strtoupper(substr($username, 0, 1));
         <div class="dialog-header">
             <div>
                 <h2 class="dialog-title" id="detail-drawer-title">Detail Tugas</h2>
-                <p class="dialog-subtitle">Informasi lengkap & tenggat waktu</p>
+                <p class="dialog-subtitle">Informasi lengkap, prioritas & tenggat waktu</p>
             </div>
             <button type="button" class="dialog-close" data-dialog-close aria-label="Tutup panel">
                 <i class="ph ph-x"></i>
@@ -386,6 +485,7 @@ $userInitial = strtoupper(substr($username, 0, 1));
         <div class="dialog-body">
             <div class="detail-meta-row">
                 <span class="tm-badge" id="detail-badge"></span>
+                <span class="priority-chip" id="detail-priority"></span>
                 <span class="detail-date-pill">
                     <i class="ph ph-calendar-blank"></i>
                     <span id="detail-date"></span>
@@ -396,15 +496,21 @@ $userInitial = strtoupper(substr($username, 0, 1));
                 <div class="detail-description-box" id="detail-description"></div>
             </div>
         </div>
-        <div class="dialog-footer">
-            <button type="button" class="tm-btn tm-btn-danger-soft" id="detail-delete-btn">
-                <i class="ph ph-trash"></i>
-                <span>Hapus</span>
+        <div class="dialog-footer" style="justify-content: space-between;">
+            <button type="button" class="tm-btn tm-btn-secondary" id="detail-toggle-btn">
+                <i class="ph ph-check-circle"></i>
+                <span>Tandai Selesai</span>
             </button>
-            <button type="button" class="tm-btn tm-btn-primary" id="detail-edit-btn">
-                <i class="ph ph-pencil-simple"></i>
-                <span>Edit Tugas</span>
-            </button>
+            <div style="display:flex; gap:8px;">
+                <button type="button" class="tm-btn tm-btn-danger-soft" id="detail-delete-btn">
+                    <i class="ph ph-trash"></i>
+                    <span>Hapus</span>
+                </button>
+                <button type="button" class="tm-btn tm-btn-primary" id="detail-edit-btn">
+                    <i class="ph ph-pencil-simple"></i>
+                    <span>Edit</span>
+                </button>
+            </div>
         </div>
     </dialog>
 
@@ -413,7 +519,7 @@ $userInitial = strtoupper(substr($username, 0, 1));
         <div class="dialog-header">
             <div>
                 <h2 class="dialog-title" id="form-drawer-title">Tugas Baru</h2>
-                <p class="dialog-subtitle" id="form-drawer-subtitle">Isi detail tugas dan tentukan tenggat waktunya.</p>
+                <p class="dialog-subtitle" id="form-drawer-subtitle">Isi detail tugas, prioritas, dan tenggat waktunya.</p>
             </div>
             <button type="button" class="dialog-close" data-dialog-close aria-label="Tutup form">
                 <i class="ph ph-x"></i>
@@ -444,6 +550,24 @@ $userInitial = strtoupper(substr($username, 0, 1));
                            name="date"
                            class="tm-input tabular-nums"
                            required>
+                </div>
+
+                <div class="tm-field">
+                    <span class="tm-label">Prioritas</span>
+                    <div class="priority-picker" role="radiogroup" aria-label="Pilih prioritas tugas">
+                        <label class="priority-option">
+                            <input type="radio" name="priority" value="low">
+                            <span>Rendah</span>
+                        </label>
+                        <label class="priority-option">
+                            <input type="radio" name="priority" value="medium" checked>
+                            <span>Sedang</span>
+                        </label>
+                        <label class="priority-option">
+                            <input type="radio" name="priority" value="high">
+                            <span>Tinggi</span>
+                        </label>
+                    </div>
                 </div>
 
                 <div class="tm-field">

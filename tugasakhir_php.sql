@@ -59,10 +59,12 @@ INSERT INTO `admin` (`admin_id`, `name`, `username`, `email`, `password`) VALUES
 
 CREATE TABLE `task` (
   `task_id` int(11) NOT NULL,
-  `username` varchar(11) NOT NULL,
+  `username` varchar(50) NOT NULL,
   `task_name` varchar(100) NOT NULL,
   `date` date NOT NULL,
-  `description` varchar(200) NOT NULL
+  `description` varchar(200) NOT NULL,
+  `status` enum('pending','done') NOT NULL DEFAULT 'pending',
+  `priority` enum('low','medium','high') NOT NULL DEFAULT 'medium'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 --

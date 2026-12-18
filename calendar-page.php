@@ -7,7 +7,7 @@ require('proses/koneksi.php');
 $flash = $_SESSION['flash'] ?? null;
 unset($_SESSION['flash']);
 
-$stmt = $koneksi->prepare('SELECT COUNT(*) AS total FROM task WHERE username = ?');
+$stmt = $koneksi->prepare("SELECT COUNT(*) AS total FROM task WHERE username = ? AND status = 'pending'");
 $stmt->bind_param('s', $username);
 $stmt->execute();
 $totalTasks = (int) ($stmt->get_result()->fetch_assoc()['total'] ?? 0);
@@ -116,9 +116,10 @@ $userInitial = strtoupper(substr($username, 0, 1));
                 </div>
 
                 <div class="topbar-right">
-                    <button type="button" class="tm-btn tm-btn-primary tm-btn-sm" data-open-calendar-create>
+                    <button type="button" class="tm-btn tm-btn-primary tm-btn-sm" data-open-calendar-create title="Buat tugas baru (Pintasan: N)">
                         <i class="ph ph-plus"></i>
                         <span>Tugas Baru</span>
+                        <kbd class="btn-kbd" aria-hidden="true">N</kbd>
                     </button>
 
                     <div class="profile-menu" id="profile-menu">
@@ -153,11 +154,12 @@ $userInitial = strtoupper(substr($username, 0, 1));
                         <span class="tm-badge tm-badge-overdue"><span class="tm-badge-dot"></span>Terlewat</span>
                         <span class="tm-badge tm-badge-soon"><span class="tm-badge-dot"></span>Segera (≤ 3 hari)</span>
                         <span class="tm-badge tm-badge-upcoming"><span class="tm-badge-dot"></span>Terjadwal</span>
+                        <span class="tm-badge tm-badge-done"><span class="tm-badge-dot"></span>Selesai</span>
                     </div>
 
                     <div class="calendar-tip">
-                        <i class="ph ph-cursor-click"></i>
-                        <span>Klik tanggal kosong untuk menambah tugas, atau klik tugas untuk detail</span>
+                        <i class="ph ph-hand-grabbing"></i>
+                        <span>Geser (drag &amp; drop) tugas untuk pindah tenggat, atau klik tanggal untuk tambah</span>
                     </div>
                 </section>
 
@@ -182,6 +184,7 @@ $userInitial = strtoupper(substr($username, 0, 1));
         <div class="dialog-body">
             <div class="detail-meta-row">
                 <span class="tm-badge" id="cal-detail-badge"></span>
+                <span class="priority-chip" id="cal-detail-priority"></span>
                 <span class="detail-date-pill">
                     <i class="ph ph-calendar-blank"></i>
                     <span id="cal-detail-date"></span>
@@ -192,15 +195,21 @@ $userInitial = strtoupper(substr($username, 0, 1));
                 <div class="detail-description-box" id="cal-detail-desc"></div>
             </div>
         </div>
-        <div class="dialog-footer">
-            <button type="button" class="tm-btn tm-btn-danger-soft" id="cal-detail-delete">
-                <i class="ph ph-trash"></i>
-                <span>Hapus</span>
+        <div class="dialog-footer" style="justify-content: space-between;">
+            <button type="button" class="tm-btn tm-btn-secondary" id="cal-detail-toggle">
+                <i class="ph ph-check-circle"></i>
+                <span>Tandai Selesai</span>
             </button>
-            <button type="button" class="tm-btn tm-btn-primary" id="cal-detail-edit">
-                <i class="ph ph-pencil-simple"></i>
-                <span>Edit Tugas</span>
-            </button>
+            <div style="display:flex; gap:8px;">
+                <button type="button" class="tm-btn tm-btn-danger-soft" id="cal-detail-delete">
+                    <i class="ph ph-trash"></i>
+                    <span>Hapus</span>
+                </button>
+                <button type="button" class="tm-btn tm-btn-primary" id="cal-detail-edit">
+                    <i class="ph ph-pencil-simple"></i>
+                    <span>Edit</span>
+                </button>
+            </div>
         </div>
     </dialog>
 
@@ -230,6 +239,24 @@ $userInitial = strtoupper(substr($username, 0, 1));
                 <div class="tm-field">
                     <label class="tm-label" for="cal-form-date">Tanggal Tenggat</label>
                     <input type="date" id="cal-form-date" name="date" class="tm-input tabular-nums" required>
+                </div>
+
+                <div class="tm-field">
+                    <span class="tm-label">Prioritas</span>
+                    <div class="priority-picker" role="radiogroup" aria-label="Pilih prioritas tugas">
+                        <label class="priority-option">
+                            <input type="radio" name="priority" value="low">
+                            <span>Rendah</span>
+                        </label>
+                        <label class="priority-option">
+                            <input type="radio" name="priority" value="medium" checked>
+                            <span>Sedang</span>
+                        </label>
+                        <label class="priority-option">
+                            <input type="radio" name="priority" value="high">
+                            <span>Tinggi</span>
+                        </label>
+                    </div>
                 </div>
 
                 <div class="tm-field">

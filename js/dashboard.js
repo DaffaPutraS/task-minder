@@ -1,6 +1,6 @@
 /* ==========================================================================
-   TaskMinder — Dashboard Interactive Logic
-   Live search, filter, sort, Grid/List view, Detail/Form drawers & AJAX delete.
+   TaskMinder — Dashboard Interactive Logic (Fase 2)
+   Checklist toggle, live progress bar, priority filter, shortcut N & AJAX.
    ========================================================================== */
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -8,12 +8,17 @@ document.addEventListener('DOMContentLoaded', () => {
   if (!grid) return;
 
   const searchInput = document.getElementById('task-search');
+  const priorityFilterEl = document.getElementById('priority-filter');
   const sortSelect = document.getElementById('task-sort');
   const filterPills = document.querySelectorAll('.filter-pill');
   const viewBtns = document.querySelectorAll('.view-btn');
   const emptyInitial = document.getElementById('empty-state-initial');
   const emptyFiltered = document.getElementById('empty-state-filtered');
   const resetFiltersBtn = document.getElementById('reset-filters-btn');
+  const reminderBanner = document.getElementById('reminder-banner');
+  const reminderMessage = document.getElementById('reminder-message');
+  const reminderFocusBtn = document.getElementById('reminder-focus-btn');
+  const reminderDismissBtn = document.getElementById('reminder-dismiss-btn');
 
   // Drawers & Modals
   const detailDrawer = document.getElementById('detail-drawer');
@@ -30,11 +35,19 @@ document.addEventListener('DOMContentLoaded', () => {
   const formSubmitBtn = document.getElementById('form-submit-btn');
   const descCharCount = document.getElementById('desc-char-count');
 
+  const PRIORITY_WEIGHT = { high: 3, medium: 2, low: 1 };
+  const PRIORITY_LABELS = { high: 'Tinggi', medium: 'Sedang', low: 'Rendah' };
+
   let activeFilter = 'all';
   let activeCard = null;
   let pendingDeleteCard = null;
+  let reminderDismissed = false;
 
   const VIEW_KEY = 'taskminder_dashboard_view';
+
+  function getCsrfToken() {
+    return document.querySelector('meta[name="csrf-token"]')?.content || '';
+  }
 
   /* ---------- View Mode (Grid / List) ---------- */
   function setView(mode) {
@@ -53,62 +66,134 @@ document.addEventListener('DOMContentLoaded', () => {
     btn.addEventListener('click', () => setView(btn.dataset.view));
   });
 
-  /* ---------- Filter, Search & Sort ---------- */
+  /* ---------- Card Helpers ---------- */
   function getCards() {
     return Array.from(grid.querySelectorAll('.task-card'));
   }
 
+  function applyCardCompletionState(card, isDone) {
+    const meta = window.TaskMinderUI.getDeadlineMeta(card.dataset.date);
+    const nextVisual = isDone ? 'done' : meta.status;
+    const nextBadge = isDone ? 'Selesai' : meta.label;
+
+    card.dataset.done = isDone ? '1' : '0';
+    card.dataset.status = nextVisual;
+    card.dataset.badge = nextBadge;
+
+    const badgeEl = card.querySelector('[data-card-badge]');
+    if (badgeEl) {
+      badgeEl.className = `tm-badge tm-badge-${nextVisual}`;
+      badgeEl.innerHTML = `<span class="tm-badge-dot"></span>${window.TaskMinderUI.escapeHtml(nextBadge)}`;
+    }
+
+    const checkBtn = card.querySelector('.task-check-btn');
+    if (checkBtn) {
+      checkBtn.setAttribute('aria-pressed', String(isDone));
+      checkBtn.setAttribute('aria-label', isDone ? 'Tandai belum selesai' : 'Tandai tugas selesai');
+      checkBtn.title = isDone ? 'Buka kembali tugas' : 'Tandai selesai';
+    }
+  }
+
   function refreshCounts() {
     const cards = getCards();
-    const counts = { all: cards.length, soon: 0, overdue: 0, upcoming: 0 };
+    const counts = { all: cards.length, active: 0, soon: 0, overdue: 0, upcoming: 0, done: 0, dueToday: 0 };
 
     cards.forEach((card) => {
-      const st = card.dataset.status;
-      if (counts[st] !== undefined) counts[st]++;
+      const isDone = card.dataset.done === '1';
+      if (isDone) {
+        counts.done++;
+      } else {
+        counts.active++;
+        const st = card.dataset.status;
+        if (counts[st] !== undefined) counts[st]++;
+        const meta = window.TaskMinderUI.getDeadlineMeta(card.dataset.date);
+        if (meta.daysDiff === 0) counts.dueToday++;
+      }
     });
 
-    const statTotal = document.getElementById('stat-total');
+    const pct = counts.all > 0 ? Math.round((counts.done / counts.all) * 100) : 0;
+
+    const statActive = document.getElementById('stat-active');
     const statSoon = document.getElementById('stat-soon');
     const statOverdue = document.getElementById('stat-overdue');
     const navBadge = document.getElementById('nav-total-badge');
+    const progPct = document.getElementById('progress-percent');
+    const progFill = document.getElementById('progress-fill');
+    const progMeta = document.getElementById('progress-meta');
+    const progRole = document.getElementById('progress-bar-role');
 
-    if (statTotal) statTotal.textContent = counts.all;
+    if (statActive) statActive.textContent = counts.active;
     if (statSoon) statSoon.textContent = counts.soon;
     if (statOverdue) statOverdue.textContent = counts.overdue;
-    if (navBadge) navBadge.textContent = counts.all;
+    if (navBadge) navBadge.textContent = counts.active;
+    if (progPct) progPct.textContent = `${pct}%`;
+    if (progFill) progFill.style.width = `${pct}%`;
+    if (progMeta) progMeta.textContent = `${counts.done} dari ${counts.all} tugas selesai`;
+    if (progRole) progRole.setAttribute('aria-valuenow', String(pct));
 
     document.querySelectorAll('[data-count]').forEach((el) => {
       const key = el.dataset.count;
       if (counts[key] !== undefined) el.textContent = counts[key];
     });
+
+    // Update Reminder Banner dynamically
+    if (reminderBanner && reminderMessage) {
+      const hasUrgent = counts.overdue > 0 || counts.dueToday > 0;
+      reminderBanner.hidden = reminderDismissed || !hasUrgent;
+      reminderBanner.classList.toggle('is-urgent', counts.overdue > 0);
+      if (counts.overdue > 0 && counts.dueToday > 0) {
+        reminderMessage.innerHTML = `Anda memiliki <strong>${counts.overdue} tugas terlewat</strong> dan <strong>${counts.dueToday} jatuh tempo hari ini</strong>.`;
+      } else if (counts.overdue > 0) {
+        reminderMessage.innerHTML = `Ada <strong>${counts.overdue} tugas yang sudah melewati tenggat</strong> dan belum diselesaikan.`;
+      } else if (counts.dueToday > 0) {
+        reminderMessage.innerHTML = `Anda memiliki <strong>${counts.dueToday} tugas jatuh tempo hari ini</strong>. Yuk selesaikan sebelum batas waktu.`;
+      }
+    }
+  }
+
+  function setStatusFilter(nextFilter) {
+    activeFilter = nextFilter || 'all';
+    filterPills.forEach((p) => {
+      const active = p.dataset.filter === activeFilter;
+      p.classList.toggle('is-active', active);
+      p.setAttribute('aria-selected', String(active));
+    });
+    applyFilterAndSort();
   }
 
   function applyFilterAndSort() {
     const cards = getCards();
     const query = (searchInput?.value || '').trim().toLowerCase();
+    const priorityVal = priorityFilterEl?.value || 'all';
     const sortMode = sortSelect?.value || 'date-asc';
 
-    // Sort DOM nodes
     const sorted = [...cards].sort((a, b) => {
+      // Keep active tasks ahead of done tasks in default view
+      const doneDiff = Number(a.dataset.done === '1') - Number(b.dataset.done === '1');
+      if (activeFilter === 'all' && doneDiff !== 0) return doneDiff;
+
       if (sortMode === 'title-asc') {
         return (a.dataset.title || '').localeCompare(b.dataset.title || '', 'id');
       }
+      if (sortMode === 'priority-desc') {
+        const pDiff = (PRIORITY_WEIGHT[b.dataset.priority] || 2) - (PRIORITY_WEIGHT[a.dataset.priority] || 2);
+        if (pDiff !== 0) return pDiff;
+      }
       const dateA = a.dataset.date || '9999-12-31';
       const dateB = b.dataset.date || '9999-12-31';
-      return sortMode === 'date-desc'
-        ? dateB.localeCompare(dateA)
-        : dateA.localeCompare(dateB);
+      return sortMode === 'date-desc' ? dateB.localeCompare(dateA) : dateA.localeCompare(dateB);
     });
 
     sorted.forEach((card) => grid.appendChild(card));
 
     let visibleCount = 0;
     sorted.forEach((card) => {
-      const matchesFilter = activeFilter === 'all' || card.dataset.status === activeFilter;
+      const matchesStatus = activeFilter === 'all' || card.dataset.status === activeFilter;
+      const matchesPriority = priorityVal === 'all' || card.dataset.priority === priorityVal;
       const haystack = `${card.dataset.title || ''} ${card.dataset.description || ''}`.toLowerCase();
       const matchesQuery = !query || haystack.includes(query);
 
-      const isVisible = matchesFilter && matchesQuery;
+      const isVisible = matchesStatus && matchesPriority && matchesQuery;
       card.classList.toggle('is-hidden', !isVisible);
       if (isVisible) visibleCount++;
     });
@@ -119,36 +204,75 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   filterPills.forEach((pill) => {
-    pill.addEventListener('click', () => {
-      activeFilter = pill.dataset.filter || 'all';
-      filterPills.forEach((p) => {
-        const active = p === pill;
-        p.classList.toggle('is-active', active);
-        p.setAttribute('aria-selected', String(active));
-      });
-      applyFilterAndSort();
-    });
+    pill.addEventListener('click', () => setStatusFilter(pill.dataset.filter || 'all'));
   });
 
-  if (searchInput) {
-    searchInput.addEventListener('input', applyFilterAndSort);
-  }
+  searchInput?.addEventListener('input', applyFilterAndSort);
+  priorityFilterEl?.addEventListener('change', applyFilterAndSort);
+  sortSelect?.addEventListener('change', applyFilterAndSort);
 
-  if (sortSelect) {
-    sortSelect.addEventListener('change', applyFilterAndSort);
-  }
+  resetFiltersBtn?.addEventListener('click', () => {
+    if (searchInput) searchInput.value = '';
+    if (priorityFilterEl) priorityFilterEl.value = 'all';
+    setStatusFilter('all');
+  });
 
-  if (resetFiltersBtn) {
-    resetFiltersBtn.addEventListener('click', () => {
-      if (searchInput) searchInput.value = '';
-      activeFilter = 'all';
-      filterPills.forEach((p) => {
-        const active = p.dataset.filter === 'all';
-        p.classList.toggle('is-active', active);
-        p.setAttribute('aria-selected', String(active));
+  reminderFocusBtn?.addEventListener('click', () => {
+    const overdueCount = getCards().filter((c) => c.dataset.status === 'overdue').length;
+    setStatusFilter(overdueCount > 0 ? 'overdue' : 'soon');
+  });
+
+  reminderDismissBtn?.addEventListener('click', () => {
+    reminderDismissed = true;
+    if (reminderBanner) reminderBanner.hidden = true;
+  });
+
+  /* ---------- Toggle Task Completion via AJAX ---------- */
+  async function toggleTaskCompletion(card) {
+    if (!card || card.dataset.toggling === '1') return;
+    card.dataset.toggling = '1';
+
+    const wasDone = card.dataset.done === '1';
+    const nextDone = !wasDone;
+
+    // Optimistic UI update
+    applyCardCompletionState(card, nextDone);
+    refreshCounts();
+    applyFilterAndSort();
+
+    try {
+      const csrfToken = getCsrfToken();
+      const body = new URLSearchParams({
+        task_id: card.dataset.taskId || '',
+        status: nextDone ? 'done' : 'pending',
+        csrf_token: csrfToken,
       });
+
+      const res = await fetch('proses/toggle_task.php', {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+          'X-CSRF-Token': csrfToken,
+        },
+        body,
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.message || 'Toggle gagal');
+
+      window.TaskMinderUI.toast(
+        nextDone ? 'Tugas ditandai selesai.' : 'Tugas dibuka kembali.',
+        nextDone ? 'success' : 'info'
+      );
+    } catch (err) {
+      // Revert optimistic state
+      applyCardCompletionState(card, wasDone);
+      refreshCounts();
       applyFilterAndSort();
-    });
+      window.TaskMinderUI.toast('Gagal memperbarui status tugas. Silakan coba lagi.', 'error');
+    } finally {
+      delete card.dataset.toggling;
+    }
   }
 
   /* ---------- Char Counter ---------- */
@@ -158,20 +282,27 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  if (formTaskDesc) {
-    formTaskDesc.addEventListener('input', updateCharCount);
+  formTaskDesc?.addEventListener('input', updateCharCount);
+
+  function setPriorityRadio(value) {
+    const target = taskForm?.querySelector(`input[name="priority"][value="${value}"]`);
+    if (target) target.checked = true;
   }
 
-  /* ---------- Open Create / Edit / Detail / Delete ---------- */
+  /* ---------- Drawers & Modals ---------- */
   function openCreateDrawer() {
     if (!formDrawer || !taskForm) return;
+    delete taskForm.dataset.submitting;
     taskForm.action = 'proses/add.php';
     formTitle.textContent = 'Tambah Tugas Baru';
-    formSubtitle.textContent = 'Catat tugas baru lengkap dengan tanggal tenggatnya.';
+    formSubtitle.textContent = 'Catat tugas baru lengkap dengan prioritas dan tenggatnya.';
     formTaskId.value = '';
     formTaskName.value = '';
     formTaskDate.value = new Date().toISOString().split('T')[0];
     formTaskDesc.value = '';
+    setPriorityRadio('medium');
+    formSubmitBtn.disabled = false;
+    formSubmitBtn.classList.remove('is-loading');
     formSubmitBtn.innerHTML = '<i class="ph ph-check"></i><span>Simpan Tugas</span>';
     updateCharCount();
     formDrawer.showModal();
@@ -180,13 +311,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function openEditDrawer(card) {
     if (!formDrawer || !taskForm || !card) return;
+    delete taskForm.dataset.submitting;
     taskForm.action = 'proses/edit.php';
     formTitle.textContent = 'Edit Tugas';
-    formSubtitle.textContent = 'Perbarui judul, tenggat waktu, atau deskripsi tugas.';
+    formSubtitle.textContent = 'Perbarui judul, prioritas, tenggat waktu, atau deskripsi.';
     formTaskId.value = card.dataset.taskId || '';
     formTaskName.value = card.dataset.title || '';
     formTaskDate.value = card.dataset.date || '';
     formTaskDesc.value = card.dataset.description || '';
+    setPriorityRadio(card.dataset.priority || 'medium');
+    formSubmitBtn.disabled = false;
+    formSubmitBtn.classList.remove('is-loading');
     formSubmitBtn.innerHTML = '<i class="ph ph-floppy-disk"></i><span>Simpan Perubahan</span>';
     updateCharCount();
     formDrawer.showModal();
@@ -197,13 +332,29 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!detailDrawer || !card) return;
     activeCard = card;
     const status = card.dataset.status || 'upcoming';
+    const priority = card.dataset.priority || 'medium';
+    const isDone = card.dataset.done === '1';
 
     document.getElementById('detail-drawer-title').textContent = card.dataset.title || 'Detail Tugas';
     const badgeEl = document.getElementById('detail-badge');
     badgeEl.className = `tm-badge tm-badge-${status}`;
     badgeEl.innerHTML = `<span class="tm-badge-dot"></span>${window.TaskMinderUI.escapeHtml(card.dataset.badge || '')}`;
+
+    const prioEl = document.getElementById('detail-priority');
+    if (prioEl) {
+      prioEl.className = `priority-chip is-${priority}`;
+      prioEl.textContent = `Prioritas ${PRIORITY_LABELS[priority] || 'Sedang'}`;
+    }
+
     document.getElementById('detail-date').textContent = card.dataset.formattedDate || card.dataset.date || '-';
     document.getElementById('detail-description').textContent = card.dataset.description || 'Tidak ada deskripsi.';
+
+    const toggleBtn = document.getElementById('detail-toggle-btn');
+    if (toggleBtn) {
+      toggleBtn.innerHTML = isDone
+        ? '<i class="ph ph-arrow-counter-clockwise"></i><span>Buka Kembali</span>'
+        : '<i class="ph ph-check-circle"></i><span>Tandai Selesai</span>';
+    }
 
     detailDrawer.showModal();
   }
@@ -223,6 +374,19 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
+  // Keyboard shortcut: press N to create a new task
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = document.activeElement?.tagName;
+    const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || document.activeElement?.isContentEditable;
+    const anyDialogOpen = document.querySelector('dialog[open]') !== null;
+
+    if (e.key.toLowerCase() === 'n' && !isTyping && !anyDialogOpen) {
+      e.preventDefault();
+      openCreateDrawer();
+    }
+  });
+
   // Card clicks & quick actions
   grid.addEventListener('click', (e) => {
     const card = e.target.closest('.task-card');
@@ -232,7 +396,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (actionBtn) {
       e.stopPropagation();
       const action = actionBtn.dataset.action;
-      if (action === 'detail') openDetailDrawer(card);
+      if (action === 'toggle') toggleTaskCompletion(card);
+      else if (action === 'detail') openDetailDrawer(card);
       else if (action === 'edit') openEditDrawer(card);
       else if (action === 'delete') openDeleteConfirm(card);
       return;
@@ -249,68 +414,65 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // Detail drawer actions
-  const detailEditBtn = document.getElementById('detail-edit-btn');
-  const detailDeleteBtn = document.getElementById('detail-delete-btn');
+  document.getElementById('detail-toggle-btn')?.addEventListener('click', async () => {
+    const targetCard = activeCard;
+    detailDrawer.close();
+    if (targetCard) await toggleTaskCompletion(targetCard);
+  });
 
-  if (detailEditBtn) {
-    detailEditBtn.addEventListener('click', () => {
-      detailDrawer.close();
-      if (activeCard) openEditDrawer(activeCard);
-    });
-  }
+  document.getElementById('detail-edit-btn')?.addEventListener('click', () => {
+    detailDrawer.close();
+    if (activeCard) openEditDrawer(activeCard);
+  });
 
-  if (detailDeleteBtn) {
-    detailDeleteBtn.addEventListener('click', () => {
-      detailDrawer.close();
-      if (activeCard) openDeleteConfirm(activeCard);
-    });
-  }
+  document.getElementById('detail-delete-btn')?.addEventListener('click', () => {
+    detailDrawer.close();
+    if (activeCard) openDeleteConfirm(activeCard);
+  });
 
-  // AJAX Delete execution
+  // AJAX Delete execution (POST + CSRF)
   const confirmDeleteBtn = document.getElementById('confirm-delete-submit');
-  if (confirmDeleteBtn) {
-    confirmDeleteBtn.addEventListener('click', async () => {
-      if (!pendingDeleteCard) return;
-      const card = pendingDeleteCard;
-      const taskId = card.dataset.taskId;
+  confirmDeleteBtn?.addEventListener('click', async () => {
+    if (!pendingDeleteCard) return;
+    const card = pendingDeleteCard;
+    const taskId = card.dataset.taskId;
 
-      confirmDeleteBtn.disabled = true;
-      confirmDeleteBtn.innerHTML = '<i class="ph ph-spinner"></i><span>Menghapus...</span>';
+    confirmDeleteBtn.disabled = true;
+    confirmDeleteBtn.innerHTML = '<span class="tm-btn-spinner" aria-hidden="true"></span><span>Menghapus...</span>';
 
-      try {
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
-        const body = new URLSearchParams({ task_id: taskId, csrf_token: csrfToken });
-        const res = await fetch('proses/hapus_task.php', {
-          method: 'POST',
-          headers: {
-            Accept: 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
-            'X-CSRF-Token': csrfToken,
-          },
-          body,
-        });
-        const data = await res.json();
+    try {
+      const csrfToken = getCsrfToken();
+      const body = new URLSearchParams({ task_id: taskId, csrf_token: csrfToken });
+      const res = await fetch('proses/hapus_task.php', {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+          'X-CSRF-Token': csrfToken,
+        },
+        body,
+      });
+      const data = await res.json();
 
-        if (!res.ok || !data.ok) {
-          throw new Error(data.message || 'Gagal menghapus tugas');
-        }
-
-        deleteDialog.close();
-        card.classList.add('is-removing');
-        window.setTimeout(() => {
-          card.remove();
-          refreshCounts();
-          applyFilterAndSort();
-        }, 230);
-
-        window.TaskMinderUI.toast('Tugas berhasil dihapus dari daftar.', 'success');
-      } catch (err) {
-        window.TaskMinderUI.toast('Tidak dapat menghapus tugas. Coba muat ulang halaman.', 'error');
-      } finally {
-        confirmDeleteBtn.disabled = false;
-        confirmDeleteBtn.innerHTML = '<i class="ph ph-trash"></i><span>Ya, Hapus</span>';
-        pendingDeleteCard = null;
+      if (!res.ok || !data.ok) {
+        throw new Error(data.message || 'Gagal menghapus tugas');
       }
-    });
-  }
+
+      deleteDialog.close();
+      card.classList.add('is-removing');
+      window.setTimeout(() => {
+        card.remove();
+        refreshCounts();
+        applyFilterAndSort();
+      }, 230);
+
+      window.TaskMinderUI.toast('Tugas berhasil dihapus dari daftar.', 'success');
+    } catch (err) {
+      window.TaskMinderUI.toast('Tidak dapat menghapus tugas. Coba muat ulang halaman.', 'error');
+    } finally {
+      confirmDeleteBtn.disabled = false;
+      confirmDeleteBtn.innerHTML = '<i class="ph ph-trash"></i><span>Ya, Hapus</span>';
+      pendingDeleteCard = null;
+    }
+  });
 });

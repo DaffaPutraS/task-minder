@@ -149,7 +149,7 @@
   justify-content: center;
 }
 
-/* Event Pills by Urgency */
+/* Event Pills by Urgency & Completion */
 .fc-event.tm-fc-event {
   border-radius: 7px;
   padding: 3px 8px;
@@ -158,8 +158,12 @@
   font-weight: 600;
   border-width: 1px;
   border-style: solid;
-  cursor: pointer;
-  transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+  cursor: grab;
+  transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
+}
+
+.fc-event.tm-fc-event:active {
+  cursor: grabbing;
 }
 
 .fc-event.tm-fc-event:hover {
@@ -183,6 +187,17 @@
   background: var(--accent-50);
   border-color: var(--accent-200);
   color: var(--accent-800);
+}
+
+.fc-event.tm-fc-done {
+  background: var(--success-50);
+  border-color: var(--success-100);
+  color: var(--success-700);
+  opacity: 0.78;
+}
+
+.fc-event.tm-fc-done .fc-event-title {
+  text-decoration: line-through;
 }
 
 .fc-event.tm-fc-event .fc-event-title,

@@ -6,7 +6,7 @@ require('proses/koneksi.php');
 
 $task_id = isset($_GET['task_id']) ? (int) $_GET['task_id'] : 0;
 
-$stmt = $koneksi->prepare('SELECT task_id, task_name, date, description FROM task WHERE task_id = ? AND username = ?');
+$stmt = $koneksi->prepare('SELECT task_id, task_name, date, description, status, priority FROM task WHERE task_id = ? AND username = ?');
 $stmt->bind_param('is', $task_id, $username);
 $stmt->execute();
 $row = $stmt->get_result()->fetch_assoc();
@@ -21,8 +21,12 @@ date_default_timezone_set('Asia/Jakarta');
 $today = new DateTime('today');
 $monthsId = [1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus', 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember'];
 
-$status = 'upcoming';
-$badgeLabel = 'Terjadwal';
+$isDone = (($row['status'] ?? 'pending') === 'done');
+$priority = in_array($row['priority'] ?? 'medium', ['low', 'medium', 'high'], true) ? $row['priority'] : 'medium';
+$priorityLabels = ['high' => 'Prioritas Tinggi', 'medium' => 'Prioritas Sedang', 'low' => 'Prioritas Rendah'];
+
+$status = $isDone ? 'done' : 'upcoming';
+$badgeLabel = $isDone ? 'Selesai' : 'Terjadwal';
 $formattedDate = $row['date'];
 
 if (!empty($row['date'])) {
@@ -31,7 +35,10 @@ if (!empty($row['date'])) {
         $daysDiff = (int) $today->diff($target)->format('%r%a');
         $formattedDate = (int) $target->format('j') . ' ' . $monthsId[(int) $target->format('n')] . ' ' . $target->format('Y');
 
-        if ($daysDiff < 0) {
+        if ($isDone) {
+            $status = 'done';
+            $badgeLabel = 'Selesai';
+        } elseif ($daysDiff < 0) {
             $status = 'overdue';
             $badgeLabel = 'Terlewat ' . abs($daysDiff) . ' hari';
         } elseif ($daysDiff === 0) {
@@ -91,6 +98,9 @@ if (!empty($row['date'])) {
                         <span class="tm-badge tm-badge-<?php echo $status; ?>">
                             <span class="tm-badge-dot"></span>
                             <?php echo htmlspecialchars($badgeLabel, ENT_QUOTES, 'UTF-8'); ?>
+                        </span>
+                        <span class="priority-chip is-<?php echo $priority; ?>">
+                            <?php echo htmlspecialchars($priorityLabels[$priority], ENT_QUOTES, 'UTF-8'); ?>
                         </span>
                         <span class="detail-date-pill">
                             <i class="ph ph-calendar-blank"></i>

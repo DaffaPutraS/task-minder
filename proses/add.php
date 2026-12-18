@@ -20,6 +20,9 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !tm_verify_csrf()) {
 $taskname = isset($_POST['task_name']) ? trim($_POST['task_name']) : '';
 $date = isset($_POST['date']) ? trim($_POST['date']) : '';
 $description = isset($_POST['description']) ? trim($_POST['description']) : '';
+$priority = isset($_POST['priority']) && in_array($_POST['priority'], ['low', 'medium', 'high'], true)
+    ? $_POST['priority']
+    : 'medium';
 
 if ($taskname === '' || $date === '' || $description === '') {
     $_SESSION['flash'] = [
@@ -30,8 +33,9 @@ if ($taskname === '' || $date === '' || $description === '') {
     exit();
 }
 
-$stmt = $koneksi->prepare('INSERT INTO task (username, task_name, date, description) VALUES (?, ?, ?, ?)');
-$stmt->bind_param('ssss', $username, $taskname, $date, $description);
+$status = 'pending';
+$stmt = $koneksi->prepare('INSERT INTO task (username, task_name, date, description, status, priority) VALUES (?, ?, ?, ?, ?, ?)');
+$stmt->bind_param('ssssss', $username, $taskname, $date, $description, $status, $priority);
 
 if ($stmt->execute()) {
     $_SESSION['flash'] = [

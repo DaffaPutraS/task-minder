@@ -21,6 +21,9 @@ $id = isset($_POST['task_id']) ? (int) $_POST['task_id'] : 0;
 $taskname = isset($_POST['task_name']) ? trim($_POST['task_name']) : '';
 $date = isset($_POST['date']) ? trim($_POST['date']) : '';
 $description = isset($_POST['description']) ? trim($_POST['description']) : '';
+$priority = isset($_POST['priority']) && in_array($_POST['priority'], ['low', 'medium', 'high'], true)
+    ? $_POST['priority']
+    : 'medium';
 
 if ($id <= 0 || $taskname === '' || $date === '' || $description === '') {
     $_SESSION['flash'] = [
@@ -31,8 +34,8 @@ if ($id <= 0 || $taskname === '' || $date === '' || $description === '') {
     exit();
 }
 
-$stmt = $koneksi->prepare('UPDATE task SET task_name = ?, date = ?, description = ? WHERE task_id = ? AND username = ?');
-$stmt->bind_param('sssis', $taskname, $date, $description, $id, $username);
+$stmt = $koneksi->prepare('UPDATE task SET task_name = ?, date = ?, description = ?, priority = ? WHERE task_id = ? AND username = ?');
+$stmt->bind_param('ssssis', $taskname, $date, $description, $priority, $id, $username);
 
 if ($stmt->execute()) {
     $_SESSION['flash'] = [
